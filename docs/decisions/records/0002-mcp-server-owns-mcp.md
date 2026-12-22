@@ -118,6 +118,10 @@ not an ownership one, and either owner would work over it. The Desktop
 extension wants stdio, so stdio stays. If we revisit the transport later, the
 MCP server owning MCP makes the switch easier, not harder.
 
+> **2026-12-21 (after the decision):** 0003 takes up the daemon without the HTTP.
+> What the client starts over stdio becomes a shim in front of a shared daemon,
+> and the daemon is the MCP server this record is about.
+
 ## Open questions
 
 - The format of the definitions file, and how each half reads it at build
