@@ -29,8 +29,35 @@ test('says what the code threw, and what it had printed', async () => {
     const { run } = start();
 
     await assert.rejects(run('ns.print("hi"); throw new Error("oops");'), {
-        message: 'oops\n\nIt had printed:\nhi',
+        message: 'Error: oops (line 1)\n\nIt had printed:\nhi',
     });
+});
+
+test('gives the line of an error in the code', async () => {
+    const { run } = start();
+
+    await assert.rejects(run('await ns.sleep(1);\n\nnull.x;'), {
+        message:
+            "TypeError: Cannot read properties of null (reading 'x') (line 3)",
+    });
+});
+
+test('leaves our wrapper out of the errors from ns', async () => {
+    const { run } = start();
+    const stack = 'Stack:\\nmcp/run_code.js:L3@code';
+
+    for (const main of ['main', 'async main']) {
+        await assert.rejects(
+            run(`throw "bad\\n\\n${stack}\\nmcp/run_code.js:L4@${main}"`),
+            { message: 'bad\n\nStack:\nmcp/run_code.js:L3@code' },
+        );
+    }
+});
+
+test('gives the column of a syntax error in the code', async () => {
+    const { run } = start();
+
+    await assert.rejects(run('return (;'), /Line 1, Column: 8\. .*\(1:8\)/);
 });
 
 test('says why a script died, not just that it did', async () => {

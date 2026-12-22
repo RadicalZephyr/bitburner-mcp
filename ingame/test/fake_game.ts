@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import type { NS } from '@ns';
 
 /** What `ns` calls throw once their script is dead. */
@@ -71,6 +72,19 @@ class Process {
     }
 }
 
+/** Where the first line of a script breaks, if it does. */
+function syntaxErrorColumn(script: string): number | undefined {
+    try {
+        new vm.Script(script.replace('export ', '       '));
+        return undefined;
+    } catch (error) {
+        // The stack has the line, then a line with carets under the mistake.
+        return String((error as Error).stack)
+            .split('\n')[2]
+            ?.indexOf('^');
+    }
+}
+
 /**
  * Enough of the game to run `run_code`, with `mcp.js` as its first script.
  *
@@ -108,11 +122,20 @@ export function fakeGame(freeGb = 100) {
                 resident.logs.push('run: This script requires 26.60GB of RAM.');
                 return 0;
             }
+            const column = syntaxErrorColumn(text);
+            if (column !== undefined) {
+                resident.logs.push(
+                    `run: Syntax error. Error location: Line 1, Column: ${column}. Error message: Unexpected token (1:${column}).`,
+                );
+                return 0;
+            }
             const pid = scripts.size + 1;
             const script = new Process();
             scripts.set(pid, script);
             const end = () => script.die();
-            import(`data:text/javascript,${encodeURIComponent(text)}`)
+            // Named like the game names it, so that stacks look the same.
+            const named = `${text}\n//# sourceURL=home/${file}`;
+            import(`data:text/javascript,${encodeURIComponent(named)}`)
                 .then((module) => module.main(script.base(args)))
                 .then(end, end);
             return pid;

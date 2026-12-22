@@ -68,7 +68,7 @@ export function createRunCode(ns: NS, queue: Queue, limitMs = LIMIT_MS) {
         const pid = unlisted(ns, 'run')(SCRIPT, { temporary: true }, id);
         if (pid === 0) {
             const reason = ns.getScriptLogs().at(-1) ?? 'no reason given';
-            throw new Error(`The code didn't start. ${reason}`);
+            throw new Error(`The code didn't start. ${withoutWrapper(reason)}`);
         }
         running.add(pid);
         return pid;
@@ -136,6 +136,41 @@ function unlisted<Name extends keyof NS>(ns: NS, name: Name): NS[Name] {
 }
 
 /**
+ * What comes before the code, on one line. The code's function has a name
+ * because the game can't find the line in a stack frame without one.
+ */
+const BEFORE = `export async function main(ns) {
+    const settle = globalThis.${WAITING}?.get(ns.args[0]);
+    if (!settle) { ns.tprint('This is a leftover from the MCP server. It does nothing by itself.'); return; }
+    ns.disableLog('ALL');
+    ns.clearLog();
+    let logs = [];
+    ns.atExit(() => {
+        logs = ns.getScriptLogs();
+        setTimeout(() => settle({ died: true, logs }));
+    }, 'run_code');
+    try {
+        const value = await (async function code() { `.replace(/\n\s*/g, ' ');
+
+/**
+ * What comes after the code.
+ *
+ * Dying comes with an error too. If it's only ScriptDeath, the player or the
+ * time limit killed the script. Otherwise it says why, and it gets in before
+ * the `died` above.
+ */
+const AFTER = `
+        })();
+        settle({ value, logs: ns.getScriptLogs() });
+    } catch (thrown) {
+        if (thrown?.name === 'ScriptDeath') return;
+        try { logs = ns.getScriptLogs(); } catch {}
+        settle({ error: (${explain})(thrown), logs });
+    }
+}
+`;
+
+/**
  * The script that runs some code and hands over its outcome. The code starts
  * on the first line, so that line numbers in errors are the code's own.
  *
@@ -143,30 +178,30 @@ function unlisted<Name extends keyof NS>(ns: NS, name: Name): NS[Name] {
  * @returns A Netscript script
  */
 export function wrap(code: string): string {
-    const before = `export async function main(ns) {
-        const settle = globalThis.${WAITING}?.get(ns.args[0]);
-        if (!settle) { ns.tprint('This is a leftover from the MCP server. It does nothing by itself.'); return; }
-        ns.disableLog('ALL');
-        ns.clearLog();
-        let logs = [];
-        ns.atExit(() => {
-            logs = ns.getScriptLogs();
-            setTimeout(() => settle({ died: true, logs }));
-        }, 'run_code');
-        try {
-            const value = await (async () => {`;
-    // Dying comes with an error too. If it's only ScriptDeath, the player or
-    // the time limit killed the script. Otherwise it says why, and it gets in
-    // before the `died` above.
-    const after = `
-            })();
-            settle({ value, logs: ns.getScriptLogs() });
-        } catch (thrown) {
-            if (thrown?.name === 'ScriptDeath') return;
-            try { logs = ns.getScriptLogs(); } catch {}
-            settle({ error: thrown instanceof Error ? thrown.message : String(thrown), logs });
-        }
+    return BEFORE + code + AFTER;
+}
+
+/**
+ * Say what was thrown and where. This becomes part of the script, so it can't
+ * use anything from outside.
+ */
+function explain(thrown: unknown): string {
+    if (!(thrown instanceof Error)) {
+        // The game's errors have a stack, ending with a line for our wrapper.
+        return String(thrown).replace(/\n[^\n]*@(async )?main$/, '');
     }
-`;
-    return `${before.replace(/\n\s*/g, ' ')} ${code}${after}`;
+    // Not `exec`, which would cost what `ns.exec` does.
+    const line = thrown.stack?.match(/run_code\.js:(\d+):/)?.[1];
+    return line === undefined
+        ? String(thrown)
+        : `${String(thrown)} (line ${line})`;
+}
+
+/** Take our part of the first line out of the position of a syntax error. */
+function withoutWrapper(reason: string): string {
+    return reason.replace(
+        /\b(Line 1, Column: |1:)(\d+)/g,
+        (_, before: string, column: string) =>
+            `${before}${Math.max(0, Number(column) - BEFORE.length)}`,
+    );
 }
