@@ -1,89 +1,17 @@
 //! What an MCP client sees, tested as JSON lines on the wire. Nothing here
 //! uses types from the MCP crate, so the tests survive replacing it.
 
+mod common;
+
 use std::time::Duration;
 
+use bitburner_mcp::Game;
 use serde_json::{Value, json};
-use tokio::io::{
-    AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf, duplex,
-    split,
-};
-use tokio::task::JoinHandle;
-use tokio::time::timeout;
 
-/// Long enough for a slow machine, short enough that a hang fails the test.
-const PATIENCE: Duration = Duration::from_secs(5);
+use common::Client;
 
-struct Client {
-    to_server: WriteHalf<DuplexStream>,
-    from_server: Lines<BufReader<ReadHalf<DuplexStream>>>,
-    server: JoinHandle<anyhow::Result<()>>,
-}
-
-impl Client {
-    fn spawn() -> Self {
-        let (ours, theirs) = duplex(64 * 1024);
-        let (reader, writer) = split(theirs);
-        let server = tokio::spawn(bitburner_mcp::serve(reader, writer));
-        let (from_server, to_server) = split(ours);
-        Self {
-            to_server,
-            from_server: BufReader::new(from_server).lines(),
-            server,
-        }
-    }
-
-    /// A client that has finished the `2025-11-25` handshake.
-    async fn connected() -> Self {
-        let mut client = Self::spawn();
-        client.initialize("2025-11-25").await;
-        client
-            .send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-            .await;
-        client
-    }
-
-    async fn send(&mut self, message: Value) {
-        self.to_server
-            .write_all(format!("{message}\n").as_bytes())
-            .await
-            .expect("server should be reading");
-    }
-
-    /// Send a request and return the response, which must carry the same id.
-    async fn request(&mut self, method: &str, params: Value) -> Value {
-        self.send(json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
-            .await;
-        let line = timeout(PATIENCE, self.from_server.next_line())
-            .await
-            .expect("server should answer in time")
-            .expect("stream should be readable")
-            .expect("server should not hang up");
-        let response: Value = serde_json::from_str(&line).expect("server should write JSON");
-        assert_eq!(response["id"], 1, "unexpected message: {response}");
-        response
-    }
-
-    async fn initialize(&mut self, version: &str) -> Value {
-        self.request(
-            "initialize",
-            json!({
-                "protocolVersion": version,
-                "capabilities": {},
-                "clientInfo": {"name": "test", "version": "0"},
-            }),
-        )
-        .await
-    }
-
-    /// Hang up, and return what `serve` returned.
-    async fn close(self) -> anyhow::Result<()> {
-        drop((self.to_server, self.from_server));
-        timeout(PATIENCE, self.server)
-            .await
-            .expect("server should stop in time")
-            .expect("server should not panic")
-    }
+fn no_game() -> Game {
+    Game::new(Duration::from_secs(5))
 }
 
 fn catalog() -> Value {
@@ -92,7 +20,7 @@ fn catalog() -> Value {
 
 #[tokio::test]
 async fn initialize_answers_with_our_name_and_tools() {
-    let mut client = Client::spawn();
+    let mut client = Client::spawn(no_game());
 
     let response = client.initialize("2025-11-25").await;
 
@@ -104,7 +32,7 @@ async fn initialize_answers_with_our_name_and_tools() {
 
 #[tokio::test]
 async fn initialize_for_a_version_without_a_handshake_is_negotiated_down() {
-    let mut client = Client::spawn();
+    let mut client = Client::spawn(no_game());
 
     let response = client.initialize("2026-07-28").await;
 
@@ -113,7 +41,7 @@ async fn initialize_for_a_version_without_a_handshake_is_negotiated_down() {
 
 #[tokio::test]
 async fn tools_can_be_listed_without_a_handshake() {
-    let mut client = Client::spawn();
+    let mut client = Client::spawn(no_game());
 
     let response = client
         .request(
@@ -131,7 +59,7 @@ async fn tools_can_be_listed_without_a_handshake() {
 
 #[tokio::test]
 async fn tools_list_is_the_catalog() {
-    let mut client = Client::connected().await;
+    let mut client = Client::connected(no_game()).await;
 
     let response = client.request("tools/list", json!({})).await;
 
@@ -140,7 +68,7 @@ async fn tools_list_is_the_catalog() {
 
 #[tokio::test]
 async fn calling_a_tool_without_the_game_says_what_to_do() {
-    let mut client = Client::connected().await;
+    let mut client = Client::connected(no_game()).await;
 
     let response = client
         .request("tools/call", json!({"name": "player", "arguments": {}}))
@@ -156,7 +84,7 @@ async fn calling_a_tool_without_the_game_says_what_to_do() {
 
 #[tokio::test]
 async fn calling_an_unknown_tool_is_invalid_params() {
-    let mut client = Client::connected().await;
+    let mut client = Client::connected(no_game()).await;
 
     let response = client
         .request("tools/call", json!({"name": "nope", "arguments": {}}))
@@ -167,14 +95,14 @@ async fn calling_an_unknown_tool_is_invalid_params() {
 
 #[tokio::test]
 async fn hanging_up_stops_the_server_cleanly() {
-    let client = Client::connected().await;
+    let client = Client::connected(no_game()).await;
 
     client.close().await.expect("a clean exit");
 }
 
 #[tokio::test]
 async fn hanging_up_before_the_handshake_is_clean_too() {
-    let client = Client::spawn();
+    let client = Client::spawn(no_game());
 
     client.close().await.expect("a clean exit");
 }

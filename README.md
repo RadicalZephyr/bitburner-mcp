@@ -5,8 +5,8 @@ read and act on live game state through the Netscript API instead of
 guessing from screenshots or save files.
 
 Status: skeleton, 2026-12-21. An MCP client can connect and list the
-tools, but the two halves don't talk to each other yet, so every call
-answers "Bitburner isn't connected".
+tools, and the MCP server speaks the game protocol. `mcp.js` doesn't yet,
+so every call still answers "Bitburner isn't connected".
 
 ## Shape
 
@@ -19,15 +19,14 @@ MCP client --stdio--> mcp-server (Rust, on the host) <--websocket-- mcp.js (Type
 - `ingame/` builds `dist/mcp.js`, a single-file Netscript script. It runs
   inside the game page and dials out to the MCP server.
 - `mcp-server/` builds `bitburner-mcp`. An MCP client spawns it and talks
-  MCP over stdio.
+  MCP over stdio; it accepts the game's websocket.
 - `tools.json` is the tool catalog, an array of MCP tool definitions
   built into the MCP server.
 
 The MCP server owns MCP: it answers the handshake, serves the tool
 catalog, and says what to do when the game isn't connected. The game will
-only execute tools, over a small protocol of our own. That protocol and
-the websocket listener come next, so for now `mcp.js` has nothing to
-connect to. `docs/notes/2026-09-24-what-were-building.md` has the why.
+only execute tools, over a small protocol of our own, whose frames are in
+`mcp-server/src/protocol.rs`. `docs/notes/2026-09-24-what-were-building.md` has the why.
 
 The split exists because the game page cannot listen for connections.
 Bitburner's Electron 41 renderer runs with context isolation and a
@@ -76,12 +75,14 @@ copied `NetscriptDefinitions.d.ts`.
 cd mcp-server && cargo build --release
 ```
 
-`cargo test` runs the MCP tests. They need no game.
+`cargo test` runs the tests. They need no game.
 
 ## Running
 
 Register the MCP server with your MCP client as a stdio server, e.g.
-`claude mcp add bitburner -- /path/to/bitburner-mcp`. It logs to stderr.
+`claude mcp add bitburner -- /path/to/bitburner-mcp`. It listens for the
+game on `127.0.0.1:12526` (`BITBURNER_MCP_BIND` overrides) and logs to
+stderr.
 
 To smoke test it without a client, run it in a terminal and type
 `{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers

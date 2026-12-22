@@ -8,21 +8,22 @@ use rmcp::model::{
 };
 use rmcp::service::RequestContext;
 use rmcp::{RoleServer, ServerHandler};
+use serde_json::Value;
+
+use crate::game::Game;
 
 /// The tool catalog: an array of MCP tool definitions.
 const TOOLS_JSON: &str = include_str!("../../tools.json");
 
-const NOT_CONNECTED: &str =
-    "Bitburner isn't connected. Open the game and run `mcp/mcp.js`, then try again.";
-
 pub(crate) struct McpServer {
     tools: Vec<Tool>,
+    game: Game,
 }
 
 impl McpServer {
-    pub(crate) fn new() -> Result<Self> {
+    pub(crate) fn new(game: Game) -> Result<Self> {
         let tools = serde_json::from_str(TOOLS_JSON).context("parsing tools.json")?;
-        Ok(Self { tools })
+        Ok(Self { tools, game })
     }
 }
 
@@ -52,8 +53,13 @@ impl ServerHandler for McpServer {
                 None,
             ));
         }
-        // A tool error rather than a protocol error, so the client shows the
-        // text to the user.
-        Ok(CallToolResult::error(vec![ContentBlock::text(NOT_CONNECTED)]).into())
+        let args = Value::Object(request.arguments.unwrap_or_default());
+        let result = match self.game.call(&request.name, args).await {
+            Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
+            // A tool error rather than a protocol error, so the client shows
+            // the text to the user.
+            Err(err) => CallToolResult::error(vec![ContentBlock::text(err.to_string())]),
+        };
+        Ok(result.into())
     }
 }

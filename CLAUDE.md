@@ -23,18 +23,23 @@ Each half is built from its own directory. There is no root build.
 
 - `cargo build` (`--release` for the binary an MCP client should spawn)
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt` before committing
-- `cargo test`, or `cargo test <name>` for one. The tests in `tests/mcp.rs` are JSON lines over an in-memory stream; keep MCP crate types out of them, so they survive replacing the crate
-- `cargo run` speaks MCP on stdio. Logs go to stderr; stdout carries only JSON-RPC.
+- `cargo test`, or `cargo test <name>` for one. `tests/mcp.rs` is what the client sees, as JSON lines over an in-memory stream; `tests/game.rs` adds a real websocket playing the game. Keep MCP crate types out of both, so they survive replacing the crate
+- `cargo run` speaks MCP on stdio and listens for the game on `127.0.0.1:12526`; `BITBURNER_MCP_BIND` overrides. Logs go to stderr; stdout carries only JSON-RPC.
 
 `ingame/` has no test runner yet, and the choice is still open.
 
 ## How the halves connect
 
-MCP client, stdio (newline-delimited JSON-RPC), MCP server, websocket (not built yet), `mcp.js`.
+MCP client, stdio (newline-delimited JSON-RPC), MCP server, websocket (one JSON frame per text message), `mcp.js`.
 
 - The MCP server owns MCP (record 0002). `serve` in `mcp-server/src/lib.rs` runs it over any byte stream, and `mcp-server/src/mcp.rs` holds the handler, on top of `rmcp`.
 - `tools.json` at the repo root is the catalog, an array of MCP tool definitions embedded at build time.
-- The websocket listener and the game protocol are the next piece of work. Until then every tool call answers "not connected", and `ingame/src/main.ts` still has the old JSON-RPC stub, dialling a port (`DEFAULT_URL`) nothing listens on.
+- The frames are in `mcp-server/src/protocol.rs`. The game opens with `hello` and its version, which has to equal the MCP server's: `Cargo.toml` and `ingame/package.json` move together, and a test checks it. `hello` and `outdated` can never change shape.
+- The MCP server sends calls as they come and matches answers by id. Keeping `ns` calls from overlapping is the game's job.
+- One game at a time, and the newest wins; the old one gets `replaced` and must not reconnect. Calls are never retried, because a failed one may still have happened.
+- `Origin` is checked against `ALLOWED_ORIGINS` in `mcp-server/src/listener.rs`, so other web pages can't pose as the game.
+- `ingame/src/main.ts` still has the old JSON-RPC stub and never says `hello`, so the MCP server hangs up on it. It's the next piece of work.
+- The port lives in exactly two places: `DEFAULT_BIND` in `mcp-server/src/main.rs` and `DEFAULT_URL` in `ingame/src/main.ts`. Change both.
 - stdin EOF ends the process.
 
 ## Constraints from the game

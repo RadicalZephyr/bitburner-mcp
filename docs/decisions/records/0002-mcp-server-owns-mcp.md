@@ -130,3 +130,9 @@ MCP server owning MCP makes the switch easier, not harder.
 > **2026-12-21 (after the decision):** the last question is settled. We build on
 > `rmcp`. The tests run on the wire and use none of its types, so replacing it
 > stays cheap.
+>
+> So is the shape of the game protocol. The game's `hello` carries its version,
+> which has to equal the MCP server's, and calls are matched to answers by id. A
+> call in flight when the game drops fails at once, saying it may or may not have
+> finished, and is never retried. The frames are in
+> `mcp-server/src/protocol.rs`.
