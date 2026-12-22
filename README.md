@@ -5,7 +5,7 @@ read and act on live game state through the Netscript API instead of
 guessing from screenshots or save files.
 
 Status: walking skeleton, 2026-12-21. An MCP client can read the player's
-state with `player`, and run JavaScript in the game with `run_code`.
+state and files, write scripts, and run JavaScript in the game.
 
 ## Shape
 
@@ -84,9 +84,14 @@ that order.
    logs to `bitburner-mcp.log` in the system temp directory, and exits a
    minute after the last session closes.
 
-   That gives the client the analyst tier, which only reads the game. Add
-   `--tier player` after the path for `run_code`, which can do anything a
-   script can.
+   That gives the client the analyst tier. Add `--tier` and another one
+   after the path for more. Each has everything the ones before it do:
+
+   - `analyst` reads the player's state and files, and never changes
+     anything of theirs.
+   - `writer` also writes files, but you run them. It has to say so to
+     replace one.
+   - `player` also has `run_code`, which can do anything a script can.
 2. Get `mcp/mcp.js` into the game: `bitburner-filesync` pointed at
    `ingame/dist`, or paste it into the in-game editor under that name.
 3. `run mcp/mcp.js` in the game terminal. It connects, and reconnects every

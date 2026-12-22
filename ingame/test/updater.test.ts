@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Ending } from '../src/connection.ts';
+import { createOnDemand } from '../src/on_demand.ts';
 import { createQueue } from '../src/queue.ts';
 import { createScripts } from '../src/scripts.ts';
 import { createUpdater } from '../src/updater.ts';
@@ -14,7 +15,12 @@ const OURS = 'our own code';
 function start(game = fakeGame()) {
     const { ns } = game;
     const times = { start: 100, retry: 50 };
-    const updater = createUpdater(ns, createQueue(), createScripts(ns), times);
+    const updater = createUpdater(
+        ns,
+        createQueue(),
+        createScripts(ns, createOnDemand(ns)),
+        times,
+    );
     const failures: string[] = [];
     /** Update on a new connection. */
     const update = (version = 'new', script = NEW) => {

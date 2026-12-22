@@ -108,6 +108,14 @@ export function fakeGame(
     const free = { gb: freeGb };
     const claims: number[] = [];
     let ram = 2.1;
+    /** What `mcp.js` has used, which the game never forgets. */
+    const used = new Map<string, number>();
+    const pay = (name: string, gb: number) => {
+        resident.enter();
+        used.set(name, gb);
+        const total = [...used.values()].reduce((sum, cost) => sum + cost, 2.1);
+        if (total > ram + 0.001) throw 'RAM USAGE ERROR';
+    };
 
     const ns = {
         ...resident.base(args),
@@ -134,8 +142,7 @@ export function fakeGame(
             files.set(file, text);
         },
         run: (file: string, _options: unknown, ...args: unknown[]) => {
-            resident.enter();
-            if (ram < 3.6) throw 'RAM USAGE ERROR';
+            pay('run', 1);
             const text = files.get(file) ?? '';
             if (text.includes('TOO BIG')) {
                 resident.logs.push('run: This script requires 26.60GB of RAM.');
@@ -160,8 +167,20 @@ export function fakeGame(
                 .then(end, end);
             return pid;
         },
+        ls: (_host: string, filter = '') => {
+            pay('ls', 0.2);
+            return [...files.keys()]
+                .filter((file) => `/${file}`.includes(filter))
+                .sort();
+        },
+        getScriptRam: (file: string) => {
+            pay('getScriptRam', 0.1);
+            const text = files.get(file);
+            if (text === undefined) return 0;
+            return syntaxErrorColumn(text) === undefined ? 1.6 : 0;
+        },
         kill: (pid: number) => {
-            resident.enter();
+            pay('kill', 0.5);
             const script = scripts.get(pid);
             if (!script || script.dead) return false;
             script.die();

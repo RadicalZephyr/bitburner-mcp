@@ -1,5 +1,6 @@
 import type { NS } from '@ns';
 import { converse } from './connection.ts';
+import { createOnDemand } from './on_demand.ts';
 import { createQueue } from './queue.ts';
 import { createScripts } from './scripts.ts';
 import { gameTools } from './tools/index.ts';
@@ -20,8 +21,9 @@ export async function main(ns: NS): Promise<void> {
     const url = String(ns.args[0] ?? DEFAULT_URL);
     // Every `ns` call from here on goes through the queue, except `asleep`.
     const queue = createQueue();
-    const scripts = createScripts(ns);
-    const tools = gameTools(ns, queue, scripts);
+    const onDemand = createOnDemand(ns);
+    const scripts = createScripts(ns, onDemand);
+    const tools = gameTools(ns, queue, scripts, onDemand);
     const update = createUpdater(ns, queue, scripts);
     const log = (text: string) => {
         // Printing only fails when we've been killed, and `asleep` below

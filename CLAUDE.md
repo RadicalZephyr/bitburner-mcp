@@ -37,7 +37,7 @@ MCP client, stdio (newline-delimited JSON-RPC), shim, websocket, daemon, websock
 - The MCP server is one daemon behind a stdio shim per session (record 0003). The daemon (`mcp-server/src/daemon.rs`) owns MCP (record 0002), with the handler in `mcp-server/src/mcp.rs` on top of `rmcp`. The shim (`mcp-server/src/shim.rs`) relays, starts the daemon, and fails open requests when it goes away. Keep it small, and put behaviour in the daemon.
 - One port for everything: the game at `/`, shims at `/client`, `restart` at `/stop`. The daemon exits after a minute without shims.
 - `tools.json` at the repo root is the catalog, an array of MCP tool definitions embedded at build time, each with a `tier`. `mcp-server/src/catalog.rs` filters by tier and checks arguments. It only knows required, known and typed arguments, and refuses to load a schema that uses more.
-- A session's tier comes from its shim: `bitburner-mcp --tier player`, or analyst without it.
+- A session's tier comes from its shim: `bitburner-mcp --tier writer` or `--tier player`, or analyst without it. The analyst reads the game and files, the writer also writes files, and the player also runs things.
 - The frames are in `mcp-server/src/protocol.rs`. The game opens with `hello` and its version, which is the release and a hash of the code (`ingame/build/stamp.ts`). If that isn't the version the daemon has built in (`mcp-server/src/script.rs`), `outdated` sends the game the right script.
 - `ingame/src/updater.ts` writes that over its own file, starts it, and stays until `replaced` says it has taken over. If that fails, it puts its file back and says why in `update_failed`, which is what calls then answer.
 - `hello`, `outdated`, `update_failed` and `replaced` can never change shape, because versions that differ use them to update each other.
@@ -47,7 +47,7 @@ MCP client, stdio (newline-delimited JSON-RPC), shim, websocket, daemon, websock
 - `admit` in `mcp-server/src/daemon.rs` checks `Origin`, so web pages can't pose as the game or act as a client.
 - In the game, `ingame/src/connection.ts` speaks the protocol and `ingame/src/tools/` has one file per tool. A test checks that the tools match `tools.json`. Calls can overlap, so a tool queues its own `ns` calls.
 - `run_code` runs each piece of code as a script of its own, `mcp/run_code.js`, so its mistakes can't kill `mcp.js` and it gets its own RAM.
-- `ingame/src/scripts.ts` starts and kills scripts. It claims the 1.5GB for `ns.run` and `ns.kill` with `ns.ramOverride` the first time, so `mcp.js` costs 2.1GB until then.
+- `ingame/src/on_demand.ts` has the `ns` functions we only pay for once they're used, by claiming RAM with `ns.ramOverride`. That keeps `mcp.js` at 2.1GB until then. Add any that not every session needs there, as strings.
 - The port lives in exactly two places: `DEFAULT_BIND` in `mcp-server/src/main.rs` and `DEFAULT_URL` in `ingame/src/main.ts`. Change both.
 - stdin EOF ends the shim. The game gets 6 seconds to find a new daemon before a call says it isn't connected; keep that above `RECONNECT_MS` in `ingame/src/main.ts`.
 

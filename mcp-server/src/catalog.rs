@@ -18,6 +18,8 @@ const TOOLS_JSON: &str = include_str!("../../tools.json");
 pub enum Tier {
     /// Reads the game and never changes it.
     Analyst,
+    /// Writes files, but leaves running them to the person.
+    Writer,
     /// Does whatever a script can.
     Player,
 }
@@ -26,6 +28,7 @@ impl fmt::Display for Tier {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Analyst => "analyst",
+            Self::Writer => "writer",
             Self::Player => "player",
         })
     }
@@ -37,8 +40,9 @@ impl FromStr for Tier {
     fn from_str(name: &str) -> Result<Self> {
         match name {
             "analyst" => Ok(Self::Analyst),
+            "writer" => Ok(Self::Writer),
             "player" => Ok(Self::Player),
-            _ => bail!("unknown tier {name}; expected analyst or player"),
+            _ => bail!("unknown tier {name}; expected analyst, writer or player"),
         }
     }
 }

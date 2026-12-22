@@ -150,3 +150,7 @@ MCP server owning MCP makes the switch easier, not harder.
 > because it can do whatever a script can, so a pair programmer who had it would
 > be a player. The pair programmer will write script files and leave starting
 > them to the person. That tier comes when it has a tool.
+>
+> Later the same day the pair programmer arrived as the `writer` tier, with
+> `write_file`. Reading files went to the analyst, because it changes nothing
+> and advice about a script is better for having seen it.

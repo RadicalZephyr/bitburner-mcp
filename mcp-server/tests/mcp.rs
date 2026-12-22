@@ -129,13 +129,17 @@ async fn each_client_has_its_own_tier() {
     let daemon = Daemon::start(options()).await;
     let mut game = FakeGame::connected(daemon.addr).await;
     let mut analyst = Client::spawn_as(daemon.addr, Tier::Analyst);
+    let mut writer = Client::spawn_as(daemon.addr, Tier::Writer);
     let mut player = Client::spawn_as(daemon.addr, Tier::Player);
     let list = json!({"_meta": meta()});
 
     let seen = analyst.request("tools/list", list.clone()).await;
     assert_eq!(seen["result"]["tools"], catalog(&["analyst"]));
+    let seen = writer.request("tools/list", list.clone()).await;
+    assert_eq!(seen["result"]["tools"], catalog(&["analyst", "writer"]));
     let seen = player.request("tools/list", list).await;
-    assert_eq!(seen["result"]["tools"], catalog(&["analyst", "player"]));
+    let all = catalog(&["analyst", "writer", "player"]);
+    assert_eq!(seen["result"]["tools"], all);
 
     assert_works(&mut player, &mut game).await;
     let (response, ()) = tokio::join!(
@@ -171,4 +175,24 @@ async fn arguments_that_do_not_fit_never_reach_the_game() {
 
     // The first call the game sees is a good one.
     assert_works(&mut client, &mut game).await;
+}
+
+/// The promise each tier makes to the person, so moving a tool has to be
+/// deliberate.
+#[test]
+fn each_tier_has_the_tools_it_promises() {
+    let names = |tier: &str| -> Vec<String> {
+        let tools = catalog(&[tier]);
+        let tools = tools.as_array().expect("an array").iter();
+        tools
+            .map(|tool| tool["name"].as_str().expect("a name").to_owned())
+            .collect()
+    };
+
+    assert_eq!(
+        names("analyst"),
+        ["player", "list_files", "read_file", "check_ram"]
+    );
+    assert_eq!(names("writer"), ["write_file"]);
+    assert_eq!(names("player"), ["run_code"]);
 }
