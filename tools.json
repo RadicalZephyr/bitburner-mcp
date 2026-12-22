@@ -1,6 +1,27 @@
 [
   {
     "tier": "analyst",
+    "runs_in": "daemon",
+    "name": "read_guide",
+    "description": "Read the guide to Bitburner: how the game works, how to get started and what to aim for. Without `page` it lists the pages. This works while the game is closed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "description": "A page from the list, for example `basic/hacking`"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Read the guide",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
     "name": "player",
     "description": "Read the current state of the player in the running Bitburner game: money, skills, HP, location, joined factions and jobs.",
     "inputSchema": {

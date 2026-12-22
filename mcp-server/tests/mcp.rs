@@ -9,12 +9,13 @@ use serde_json::{Value, json};
 use common::{Client, Daemon, FakeGame, assert_works, error_text, meta, options};
 
 /// What `tools/list` should show a tier: its part of `tools.json`, without
-/// our own `tier` field.
+/// our own fields.
 fn catalog(tiers: &[&str]) -> Value {
     let all: Vec<Value> =
         serde_json::from_str(include_str!("../../tools.json")).expect("tools.json should be JSON");
     all.into_iter()
         .filter_map(|mut tool| {
+            tool.as_object_mut()?.remove("runs_in");
             let tier = tool.as_object_mut()?.remove("tier")?;
             tiers.contains(&tier.as_str()?).then_some(tool)
         })
@@ -191,7 +192,13 @@ fn each_tier_has_the_tools_it_promises() {
 
     assert_eq!(
         names("analyst"),
-        ["player", "list_files", "read_file", "check_ram"]
+        [
+            "read_guide",
+            "player",
+            "list_files",
+            "read_file",
+            "check_ram"
+        ]
     );
     assert_eq!(names("writer"), ["write_file"]);
     assert_eq!(names("player"), ["run_code"]);

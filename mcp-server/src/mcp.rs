@@ -11,18 +11,23 @@ use rmcp::{RoleServer, ServerHandler, ServiceExt};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::catalog::{Catalog, Tier};
+use crate::catalog::{Catalog, RunsIn, Session};
 use crate::game::Game;
+use crate::guide;
 
-/// Serve MCP over a byte stream until the client closes it, running
-/// the tools of `tier` in `game`. Messages are newline-delimited JSON-RPC.
-pub(crate) async fn serve<R, W>(reader: R, writer: W, game: Game, tier: Tier) -> Result<()>
+/// Serve MCP over a byte stream until the client closes it, with
+/// what `session` allows, running tools in `game`. Messages are newline-delimited JSON-RPC.
+pub(crate) async fn serve<R, W>(reader: R, writer: W, game: Game, session: Session) -> Result<()>
 where
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
 {
-    let catalog = Catalog::load(tier)?;
-    let running = match (McpServer { catalog, game }).serve((reader, writer)).await {
+    let server = McpServer {
+        catalog: Catalog::load(session.tier)?,
+        game,
+        late_game: session.late_game,
+    };
+    let running = match server.serve((reader, writer)).await {
         Ok(running) => running,
         // The client left before its first request. That's a clean exit too.
         Err(ServerInitializeError::ConnectionClosed(_)) => return Ok(()),
@@ -35,6 +40,7 @@ where
 struct McpServer {
     catalog: Catalog,
     game: Game,
+    late_game: bool,
 }
 
 impl ServerHandler for McpServer {
@@ -43,10 +49,15 @@ impl ServerHandler for McpServer {
             .enable_tools()
             .enable_tool_list_changed()
             .build();
-        ServerConfig::new(capabilities).with_server_info(Implementation::new(
+        let config = ServerConfig::new(capabilities).with_server_info(Implementation::new(
             env!("CARGO_PKG_NAME"),
             env!("CARGO_PKG_VERSION"),
-        ))
+        ));
+        if self.late_game {
+            config
+        } else {
+            config.with_instructions(guide::INSTRUCTIONS)
+        }
     }
 
     fn accepted_subscription_filter(
@@ -96,14 +107,25 @@ impl ServerHandler for McpServer {
         if let Err(err) = entry.check(&args) {
             return Ok(CallToolResult::error(vec![ContentBlock::text(err.to_string())]).into());
         }
-        let args = Value::Object(args);
-        let result = match self.game.call(&request.name, args).await {
+        let answer = match entry.runs_in {
+            RunsIn::Game => {
+                let args = Value::Object(args);
+                let answer = self.game.call(&request.name, args).await;
+                answer.map_err(|err| err.to_string())
+            }
+            // The guide is the only one so far.
+            RunsIn::Daemon => {
+                let page = args.get("page").and_then(Value::as_str);
+                guide::read(page, self.late_game).map(Value::String)
+            }
+        };
+        let result = match answer {
             // Text goes as it is. As JSON, a file would be full of escapes.
             Ok(Value::String(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
             // A tool error rather than a protocol error, so the client shows
             // the text to the user.
-            Err(err) => CallToolResult::error(vec![ContentBlock::text(err.to_string())]),
+            Err(err) => CallToolResult::error(vec![ContentBlock::text(err)]),
         };
         Ok(result.into())
     }

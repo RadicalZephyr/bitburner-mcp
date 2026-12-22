@@ -47,10 +47,53 @@ impl FromStr for Tier {
     }
 }
 
-/// One entry in `tools.json`: an MCP tool definition and its tier.
+/// What a session may use, which its shim says when it connects.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Session {
+    pub tier: Tier,
+    /// Whether the player knows the whole game, so there's nothing to give away.
+    pub late_game: bool,
+}
+
+impl Session {
+    /// The least, for a shim that doesn't say.
+    pub(crate) const LEAST: Self = Self {
+        tier: Tier::Analyst,
+        late_game: false,
+    };
+
+    pub(crate) fn to_query(self) -> String {
+        format!("tier={}&late_game={}", self.tier, self.late_game)
+    }
+
+    pub(crate) fn from_query(query: &str) -> Result<Self> {
+        let mut session = Self::LEAST;
+        for pair in query.split('&') {
+            match pair.split_once('=') {
+                Some(("tier", tier)) => session.tier = tier.parse()?,
+                Some(("late_game", late_game)) => session.late_game = late_game.parse()?,
+                _ => bail!("unknown setting {pair}"),
+            }
+        }
+        Ok(session)
+    }
+}
+
+/// Which half answers a tool.
+#[derive(Clone, Copy, Default, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum RunsIn {
+    #[default]
+    Game,
+    Daemon,
+}
+
+/// One entry in `tools.json`: an MCP tool definition and what we add to it.
 #[derive(Deserialize)]
 struct Definition {
     tier: Tier,
+    #[serde(default)]
+    runs_in: RunsIn,
     #[serde(flatten)]
     tool: Tool,
 }
@@ -60,6 +103,7 @@ pub(crate) struct Catalog(Vec<Entry>);
 
 pub(crate) struct Entry {
     pub(crate) tool: Tool,
+    pub(crate) runs_in: RunsIn,
     input: InputSchema,
 }
 
@@ -109,7 +153,11 @@ impl Catalog {
             let input = InputSchema::new(&tool.input_schema)
                 .with_context(|| format!("the inputSchema of {}", tool.name))?;
             if definition.tier <= tier {
-                entries.push(Entry { tool, input });
+                entries.push(Entry {
+                    tool,
+                    runs_in: definition.runs_in,
+                    input,
+                });
             }
         }
         Ok(Self(entries))

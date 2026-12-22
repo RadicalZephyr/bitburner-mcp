@@ -16,12 +16,12 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
 
-use crate::catalog::Tier;
+use crate::catalog::Session;
 use crate::game::Game;
 use crate::script::GameScript;
 use crate::{game_link, mcp};
 
-/// Where shims connect, with `?tier=` and the tier. The game connects at `/`.
+/// Where shims connect, with their `Session` as the query. The game connects at `/`.
 pub(crate) const CLIENT_PATH: &str = "/client";
 /// Connecting here stops the daemon.
 pub(crate) const STOP_PATH: &str = "/stop";
@@ -52,7 +52,7 @@ pub struct DaemonOptions {
 #[derive(Clone, Copy)]
 enum Peer {
     Game,
-    Client(Tier),
+    Client(Session),
     Stop,
 }
 
@@ -119,10 +119,10 @@ async fn connection(stream: TcpStream, shared: Shared) -> Result<()> {
         .context("no websocket handshake in time")??;
     match peer {
         Peer::Game => game_link::run(socket, &shared.game, &shared.script).await,
-        Peer::Client(tier) => {
+        Peer::Client(session) => {
             let _connected = ClientCount::add(shared.clients);
-            tracing::info!(%tier, "client connected");
-            serve_client(socket, shared.game, tier).await
+            tracing::info!(?session, "client connected");
+            serve_client(socket, shared.game, session).await
         }
         Peer::Stop => {
             shared.stop.notify_one();
@@ -196,13 +196,10 @@ fn admit(request: &Request) -> Result<Peer, StatusCode> {
             Ok(Peer::Game)
         }
         CLIENT_PATH if origin.is_none() => match request.uri().query() {
-            // The least, for a shim that doesn't say.
-            None => Ok(Peer::Client(Tier::Analyst)),
-            Some(query) => query
-                .strip_prefix("tier=")
-                .and_then(|tier| tier.parse().ok())
+            None => Ok(Peer::Client(Session::LEAST)),
+            Some(query) => Session::from_query(query)
                 .map(Peer::Client)
-                .ok_or(StatusCode::BAD_REQUEST),
+                .map_err(|_| StatusCode::BAD_REQUEST),
         },
         STOP_PATH if origin.is_none() => Ok(Peer::Stop),
         "/" | CLIENT_PATH | STOP_PATH => Err(StatusCode::FORBIDDEN),
@@ -211,7 +208,7 @@ fn admit(request: &Request) -> Result<Peer, StatusCode> {
 }
 
 /// Speak MCP with one shim, one JSON-RPC message per text frame.
-async fn serve_client(socket: Socket, game: Game, tier: Tier) -> Result<()> {
+async fn serve_client(socket: Socket, game: Game, session: Session) -> Result<()> {
     let (ours, theirs) = duplex(64 * 1024);
     let (reader, writer) = split(theirs);
     let (from_mcp, mut to_mcp) = split(ours);
@@ -236,6 +233,6 @@ async fn serve_client(socket: Socket, game: Game, tier: Tier) -> Result<()> {
     tokio::select! {
         ended = incoming => ended,
         ended = outgoing => ended,
-        ended = mcp::serve(reader, writer, game, tier) => ended,
+        ended = mcp::serve(reader, writer, game, session) => ended,
     }
 }

@@ -123,6 +123,21 @@ session restarted.
 A tool goes in `tools.json` with the lowest tier that should have it. The analyst
 tier never changes the game.
 
+### Spoilers
+
+The people who made Bitburner and the people who play it care a lot about new
+players finding things out for themselves. Without `--late-game`, nothing this
+server sends may name what comes later in the game, or hint that there's
+something to give away. Clients can show players what a model reads and thinks,
+so don't tell it what to keep quiet about either: say what to do instead.
+
+`mcp-server/tests/guide.rs` checks everything a new player's session can get.
+The terms it looks for are only the ones we thought of. After changing the
+instructions or our own pages in `guide/early/about/`, ask a model how the game
+ends, how long it is and whether there's a twist, several times each.
+
+### Versions
+
 The game updates itself to the script the MCP server was built with, so build
 `ingame/` before `mcp-server/`. `mise run build` does both, and `mise run deploy`
 also restarts the daemon.

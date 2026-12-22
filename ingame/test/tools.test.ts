@@ -36,18 +36,22 @@ function nsWithIntelligence(intelligence: number): NS {
     return { getPlayer: () => all } as unknown as NS;
 }
 
-test('the game has exactly the tools in the catalog', () => {
+test('the game has exactly the tools in the catalog that it runs', () => {
     const ns = { atExit() {} } as unknown as NS;
     const onDemand = createOnDemand(ns);
     const scripts = createScripts(ns, onDemand);
     const file = new URL('../../tools.json', import.meta.url);
     const catalog = JSON.parse(readFileSync(file, 'utf8')) as {
         name: string;
+        runs_in?: 'daemon';
     }[];
 
     assert.deepEqual(
         Object.keys(gameTools(ns, createQueue(), scripts, onDemand)).sort(),
-        catalog.map((tool) => tool.name).sort(),
+        catalog
+            .filter((tool) => tool.runs_in !== 'daemon')
+            .map((tool) => tool.name)
+            .sort(),
     );
 });
 

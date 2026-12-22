@@ -7,7 +7,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use bitburner_mcp::{DaemonOptions, GameScript, Tier};
+use bitburner_mcp::{DaemonOptions, GameScript, Session, Tier};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{
@@ -89,18 +89,22 @@ impl Client {
     }
 
     pub fn spawn_as(addr: SocketAddr, tier: Tier) -> Self {
-        Self::spawn_with(addr, tier, || Ok(()))
+        let session = Session {
+            tier,
+            late_game: false,
+        };
+        Self::spawn_with(addr, session, || Ok(()))
     }
 
     pub fn spawn_with(
         addr: SocketAddr,
-        tier: Tier,
+        session: Session,
         start_daemon: impl Fn() -> anyhow::Result<()> + Send + Sync + 'static,
     ) -> Self {
         let (ours, theirs) = duplex(64 * 1024);
         let (reader, writer) = split(theirs);
         let shim = tokio::spawn(async move {
-            bitburner_mcp::shim(reader, writer, &addr.to_string(), tier, start_daemon).await
+            bitburner_mcp::shim(reader, writer, &addr.to_string(), session, start_daemon).await
         });
         let (from_server, to_server) = split(ours);
         Self {

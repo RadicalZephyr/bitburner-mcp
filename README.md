@@ -92,6 +92,10 @@ that order.
    - `writer` also writes files, but you run them. It has to say so to
      replace one.
    - `player` also has `run_code`, which can do anything a script can.
+
+   Every tier has the guide, which is the game's own docs. It assumes a new
+   player, and leaves out what comes later in the game. If you've been
+   there, add `--late-game` for the rest of it.
 2. Get `mcp/mcp.js` into the game: `bitburner-filesync` pointed at
    `ingame/dist`, or paste it into the in-game editor under that name.
 3. `run mcp/mcp.js` in the game terminal. It connects, and reconnects every
@@ -111,6 +115,13 @@ game updates itself.
 To smoke test the MCP server without a client, run it in a terminal and
 type `{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers
 `{"jsonrpc":"2.0","id":1,"result":{}}`.
+
+## Spoilers
+
+Without `--late-game`, nothing this server sends says what comes later in
+the game, and it asks the model to stick to the guide. That's as far as it
+can go. The model may know the game from its training, so it can still give
+something away, in an answer or in thinking that your client shows.
 
 ## Open questions
 

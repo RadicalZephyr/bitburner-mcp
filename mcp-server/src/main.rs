@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use bitburner_mcp::{DaemonOptions, GameScript, Tier};
+use bitburner_mcp::{DaemonOptions, GameScript, Session, Tier};
 use tokio::net::TcpListener;
 
 /// The one port we use: the game and the shims both dial it. Override with
@@ -36,23 +36,37 @@ async fn run() -> Result<()> {
     // file, and the shim has to start the new build.
     let exe = std::env::current_exe().context("finding our own path")?;
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] => shim(&bind, Tier::Analyst, &exe).await,
-        ["--tier", tier] => shim(&bind, tier.parse()?, &exe).await,
-        ["daemon"] => daemon(&bind).await,
-        ["restart"] => {
+    match args.first().map(String::as_str) {
+        Some("daemon") => daemon(&bind).await,
+        Some("restart") => {
             bitburner_mcp::stop(&bind).await?;
             start_daemon(&exe)?;
             println!("restarted; the log is {}", log_path().display());
             Ok(())
         }
-        _ => bail!("expected nothing, --tier TIER, daemon or restart"),
+        _ => {
+            let session = session(&args)?;
+            let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
+            bitburner_mcp::shim(stdin, stdout, &bind, session, || start_daemon(&exe)).await
+        }
     }
 }
 
-async fn shim(bind: &str, tier: Tier, exe: &Path) -> Result<()> {
-    let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
-    bitburner_mcp::shim(stdin, stdout, bind, tier, || start_daemon(exe)).await
+/// What the shim's options allow.
+fn session(args: &[String]) -> Result<Session> {
+    let mut session = Session {
+        tier: Tier::Analyst,
+        late_game: false,
+    };
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        match arg {
+            "--tier" => session.tier = args.next().context("--tier needs a tier")?.parse()?,
+            "--late-game" => session.late_game = true,
+            _ => bail!("unknown option {arg}; expected --tier, --late-game, daemon or restart"),
+        }
+    }
+    Ok(session)
 }
 
 async fn daemon(bind: &str) -> Result<()> {

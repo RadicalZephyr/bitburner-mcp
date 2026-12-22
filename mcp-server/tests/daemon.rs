@@ -9,7 +9,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::Duration;
 
-use bitburner_mcp::{DaemonOptions, Tier};
+use bitburner_mcp::{DaemonOptions, Session, Tier};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::{TcpListener, TcpStream};
@@ -57,7 +57,11 @@ async fn closing_one_client_leaves_the_other_working() {
 #[tokio::test]
 async fn a_shim_starts_a_daemon_when_there_is_none() {
     let addr = free_addr().await;
-    let mut client = Client::spawn_with(addr, Tier::Analyst, move || {
+    let session = Session {
+        tier: Tier::Analyst,
+        late_game: false,
+    };
+    let mut client = Client::spawn_with(addr, session, move || {
         tokio::spawn(async move {
             let listener = TcpListener::bind(addr).await?;
             bitburner_mcp::daemon(listener, options()).await
