@@ -14,6 +14,8 @@ Naming: the Rust half is "the MCP server". "Proxy" means the planned in-game sta
 
 The MCP server has `ingame/dist/mcp/mcp.js` built in, so build `ingame/` before running cargo, and again after changing it.
 
+`OPTIONS.md` documents the command line. `--help` prints it, and it's in the extension, so change it along with `session` in `mcp-server/src/main.rs`. A test checks that both have the same options.
+
 `extension/` is the Claude Desktop extension: `manifest.json`, `pack.mjs`, which packs it from built binaries, and `try.mjs`, which starts the packed file like Desktop does. CI (`.github/workflows/ci.yml`) runs every check on Linux, Windows and macOS, and drafts a release for a `v*` tag. `CONTRIBUTING.md` has the steps for a release.
 
 `ingame/` (Node 22, pinned in `ingame/mise.toml`):

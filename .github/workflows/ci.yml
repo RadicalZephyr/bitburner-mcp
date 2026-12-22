@@ -79,9 +79,6 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             rustflags: -C target-feature=+crt-static
-          - name: macOS
-            os: macos-latest
-            target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -107,6 +104,28 @@ jobs:
           name: server-${{ matrix.target }}
           path: mcp-server/target/${{ matrix.target }}/release/bitburner-mcp${{ matrix.os == 'windows-latest' && '.exe' || '' }}
           if-no-files-found: error
+
+  # On its own, because we don't ship it yet, and a release shouldn't wait for
+  # GitHub to find a free Mac.
+  macos:
+    name: Server on macOS
+    needs: game
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: game
+          path: ingame
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mcp-server
+      - run: cargo test --locked --no-fail-fast
 
   extension:
     name: Pack the extension

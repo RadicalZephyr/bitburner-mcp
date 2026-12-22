@@ -89,42 +89,20 @@ and for working on it.
    logs to `bitburner-mcp.log` in the system temp directory, and exits a
    minute after the last session closes.
 
-   That gives the client the analyst tier. Add `--tier` and another one
-   after the path for more. Each has everything the ones before it do:
-
-   - `analyst` reads the player's state, income, servers, files and logs,
-     and never changes anything of theirs.
-   - `writer` also writes files, but you run them. It has to say so to
-     replace one.
-   - `player` also starts and stops scripts with `run_script`, and has
-     `run_code`, which can do anything a script can.
-
-   Add `--may-ask` and a tier to let you decide that later, in the game. The
-   model then gets that tier's tools too, but the first time it uses one,
-   the game asks you whether to allow it. A yes counts for that save from
-   then on. To take it back, `rm mcp/permission.json` in the game's
-   terminal.
-
-   If you keep your scripts in a folder on your computer, add `--scripts`
-   and its path. Writers and players then get `push_script`, which copies
-   a file from there into the game, so the model doesn't have to send its
-   text. It reads nothing outside that folder.
-
-   Add `--sync` as well to skip that step: whatever changed in the folder
-   is copied into the game before each of the model's calls. The folder
-   always wins, so an edit made in the game's own editor gets lost, and
-   nothing is ever deleted from the game.
+   Without options, the model can read your game but never changes it.
+   [`OPTIONS.md`](OPTIONS.md) has the options for more: letting it save and
+   run scripts, always or once you allow it in the game, copying scripts from
+   a folder on your computer, and the docs for people who've played before.
+   `bitburner-mcp --help` prints the same.
 
    The first time, the model asks how much you've programmed, and whether
    you want to learn to write scripts, write them together, or have them
-   written for you. The
-   answers are kept on your computer, for every session. Tell it when they
-   change.
+   written for you. The answers are kept on your computer, for every
+   session. Tell it when they change.
 
-   Every tier has the guide, which is the game's own docs, and a reference
-   for the `ns` functions. They assume a new player, and leave out what
-   comes later in the game. If you've been there, add `--late-game` for the
-   rest of it.
+   Every session has the guide, which is the game's own docs, and a
+   reference for the `ns` functions. Both leave out what comes later in the
+   game, unless you add `--late-game`.
 2. With a session open, type these in the game's terminal, the second one
    once the first has finished:
 

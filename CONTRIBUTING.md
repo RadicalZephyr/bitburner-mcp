@@ -157,7 +157,8 @@ and a game that's already out there can't learn new ones.
 GitHub runs `.github/workflows/ci.yml` on every push and pull request: the
 formatters, clippy, the type check, and all tests, with the server's on Linux,
 Windows and macOS. It then packs the Claude Desktop extension and starts it on
-Linux and Windows. All of it has to pass before a release.
+Linux and Windows. All of it but macOS has to pass before CI drafts a
+release.
 
 For a release:
 
@@ -171,7 +172,11 @@ For a release:
    by hand.
 
 The macOS build is tested but isn't in the extension, because nobody has tried
-it there yet.
+it there yet. A release doesn't wait for its tests either, because GitHub can
+take a long time to find a Mac. Look at them before you publish the draft.
+
+When you add or change a command line option, change `OPTIONS.md` with it.
+`--help` prints that file, and it comes with the extension.
 
 ## Writing in-game code
 

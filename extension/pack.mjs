@@ -29,6 +29,7 @@ cpSync(linux, `${folder}/server/bitburner-mcp`);
 cpSync(windows, `${folder}/server/bitburner-mcp.exe`);
 // Files lose this on their way between CI jobs.
 chmodSync(`${folder}/server/bitburner-mcp`, 0o755);
+cpSync(at('../OPTIONS.md'), `${folder}/OPTIONS.md`);
 cpSync(at('../LICENSE'), `${folder}/LICENSE`);
 // The game's docs are built into the binaries.
 cpSync(at('../guide/LICENSE'), `${folder}/LICENSE-bitburner-docs`);

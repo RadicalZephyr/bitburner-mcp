@@ -11,6 +11,9 @@ use anyhow::{Context, Result, bail, ensure};
 use bitburner_mcp::{DEFAULT_PORT, DaemonOptions, GameScript, Session, Tier};
 use tokio::net::TcpListener;
 
+/// What `--help` prints. It comes with every download too.
+const HELP: &str = include_str!("../../OPTIONS.md");
+
 #[tokio::main]
 async fn main() {
     let code = match run().await {
@@ -33,6 +36,10 @@ async fn run() -> Result<()> {
     let exe = std::env::current_exe().context("finding our own path")?;
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        _ if args.iter().any(|arg| arg == "--help" || arg == "-h") => {
+            print!("{HELP}");
+            Ok(())
+        }
         Some("daemon") => daemon(&bind).await,
         Some("restart") => {
             let force = match &args[1..] {
@@ -70,10 +77,7 @@ fn session(args: &[String]) -> Result<Session> {
                 session.scripts = Some(scripts_folder(folder)?);
             }
             "--sync" => session.sync = true,
-            _ => bail!(
-                "unknown option {arg}; expected --tier, --may-ask, --late-game, --scripts, \
-                 --sync, daemon or restart"
-            ),
+            _ => bail!("unknown option {arg}; --help lists them"),
         }
     }
     // Neither an analyst nor someone without a folder has anything to sync, and
@@ -154,4 +158,56 @@ fn start_daemon(exe: &Path) -> Result<()> {
     // Reap it if it ends before we do.
     std::thread::spawn(move || child.wait());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Session> {
+        let args: Vec<String> = args.iter().map(|&arg| arg.to_owned()).collect();
+        session(&args)
+    }
+
+    #[test]
+    fn the_help_has_exactly_the_options_there_are() {
+        let mut documented: Vec<_> = HELP
+            .lines()
+            .filter_map(|line| line.strip_prefix("### "))
+            .map(|heading| heading.split(' ').next().unwrap())
+            .filter(|&option| option != "--help")
+            .collect();
+        // The arms of the match in `session`.
+        let mut parsed: Vec<_> = include_str!("main.rs")
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix('"')?.split_once("\" => "))
+            .map(|(option, _)| option)
+            .filter(|option| option.starts_with("--"))
+            .collect();
+        documented.sort_unstable();
+        parsed.sort_unstable();
+
+        assert_eq!(documented, parsed);
+        assert!(!parsed.is_empty());
+    }
+
+    #[test]
+    fn options_do_what_the_help_says() {
+        for tier in ["analyst", "writer", "player"] {
+            assert!(HELP.contains(&format!("- `{tier}` ")), "{tier}");
+            assert_eq!(parse(&["--tier", tier]).unwrap().tier.to_string(), tier);
+        }
+        assert_eq!(parse(&[]).unwrap().tier, Tier::Analyst);
+
+        let asks = parse(&["--may-ask", "writer"]).unwrap();
+        assert_eq!(asks.may_ask, Some(Tier::Writer));
+        assert!(parse(&["--tier", "player", "--may-ask", "writer"]).is_err());
+
+        assert!(parse(&["--tier", "writer", "--scripts", ".", "--sync"]).is_ok());
+        assert!(parse(&["--tier", "writer", "--sync"]).is_err());
+        assert!(parse(&["--may-ask", "writer", "--scripts", ".", "--sync"]).is_err());
+
+        let error = parse(&["--teir"]).unwrap_err().to_string();
+        assert!(error.contains("--help"), "{error}");
+    }
 }

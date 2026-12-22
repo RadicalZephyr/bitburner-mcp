@@ -373,6 +373,22 @@ async fn the_program_exits_by_itself_after_losing_a_handshake() {
 }
 
 #[tokio::test]
+async fn help_is_the_file_that_comes_with_it() {
+    for args in [&["--help"][..], &["-h"], &["--tier", "writer", "--help"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_bitburner-mcp"))
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .await
+            .expect("should run");
+
+        assert!(output.status.success(), "{args:?}");
+        let help = String::from_utf8(output.stdout).expect("text");
+        assert_eq!(help, include_str!("../../OPTIONS.md"), "{args:?}");
+    }
+}
+
+#[tokio::test]
 async fn an_unknown_tier_is_refused() {
     let output = Command::new(env!("CARGO_BIN_EXE_bitburner-mcp"))
         .args(["--tier", "wizard"])
