@@ -8,12 +8,15 @@ use serde_json::json;
 use crate::catalog::Tier;
 use crate::game::Game;
 
-/// For the description of a tool that may need permission. The dialog is in the
-/// game, and the player is looking at the chat.
-pub(crate) const NOTICE: &str = " Unless the player has allowed this before, the game shows them a \
-                                 question and this waits for their answer. So before you call it, \
-                                 tell them that a question will appear in the game, and to click \
-                                 Yes there if they want this.";
+/// Starts the description of a tool that may need permission. The dialog is in
+/// the game, and the player is looking at the chat. At the end of a long
+/// description, a model overlooked it, and then told the player that the dialog
+/// was about something else.
+pub(crate) const NOTICE: &str = "Before you call this for the first time, tell the player what you \
+                                 want to do, that a question will appear in the game, and to click \
+                                 Yes there if they want this. It asks whether you may change \
+                                 things in their game from now on, not only this once. The call \
+                                 waits for their answer, unless they've allowed it before.\n\n";
 
 /// What the game says about the question. `ingame/src/tools/ask_permission.ts`
 /// has the same.

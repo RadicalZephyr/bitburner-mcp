@@ -88,7 +88,7 @@
   {
     "tier": "analyst",
     "name": "screen",
-    "description": "See what the player sees in the game right now, as text: the page that's open, what they're doing in the background, any box over the game, the end of the terminal, or the script in the editor with its cursor and whether it's saved. Use this instead of asking what's on their screen, and when what you told them doesn't seem to work.",
+    "description": "See what the player sees in the game right now, as text: the page that's open, what they're doing in the background, any box over the game, the end of the terminal, or the script in the editor with its cursor and whether it's saved. Use this instead of asking what's on their screen, and when what you told them doesn't seem to work. It only sees the page that's open. To help with upgrades for the home computer, ask them to open Alpha Enterprises in the City, and for augmentations, a faction's list or the Augmentations page, if those are in their menu. Then read the prices here.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -103,7 +103,7 @@
   {
     "tier": "analyst",
     "name": "servers",
-    "description": "Look at the servers in the running Bitburner game, in one of three ways: some of them in detail (`hosts`), totals of RAM and threads (`summary`), or a table of all of them. With `hosts`, it returns how each of them is doing now: root access, money, security, RAM and running scripts, with the `pid` that `ns.getScriptLogs` and `ns.kill` take. Without either, it returns a table of every server that can be reached, easiest to hack first, with what doesn't change much: `connectFrom` is the server to connect from on the way there, and money and RAM are the maximum. With `summary`, it adds up what's running instead: RAM over all servers with root access, and the threads of each script by its first argument, which is often its target. RAM is in GB. This starts a script on home that needs about 2.5GB of free RAM for a moment. For home, `freeRam` is what's left for scripts, and `usedByMcp` is the part of `usedRam` that this connection takes.",
+    "description": "Look at the servers in the running Bitburner game, in one of three ways: some of them in detail (`hosts`), totals of RAM and threads (`summary`), or a table of all of them. With `hosts`, it returns how each of them is doing now: root access, money, security, RAM and running scripts, with the `pid` that `ns.getScriptLogs` and `ns.kill` take. More than 5 copies of a script with the same first argument are one row, with their number in `copies` and their `threads` added up. Without either, it returns a table of every server that can be reached, easiest to hack first, with what doesn't change much: `connectFrom` is the server to connect from on the way there, and money and RAM are the maximum. With `summary`, it adds up what's running instead: RAM over all servers with root access, and the threads of each script by its first argument, which is often its target. RAM is in GB. This starts a script on home that needs about 2.5GB of free RAM for a moment. For home, `freeRam` is what's left for scripts, and `usedByMcp` is the part of `usedRam` that this connection takes.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -390,7 +390,7 @@
   {
     "tier": "player",
     "name": "run_code",
-    "description": "Run JavaScript inside the running Bitburner game and return what it returns. The code is the body of an async function with the Netscript API in scope as `ns`, and it runs as its own script on the home server. Returns `value`, which has to survive JSON, and `logs`, the lines the code printed with `ns.print`.\n\nAwait every `ns` call that returns a promise (`ns.sleep`, `ns.hack` and so on): making another `ns` call while one is pending kills the script. Never loop without an `await`, because that freezes the whole game and the player has to force it to restart. The code is stopped after 25 seconds, so for anything longer, use `write_file` and start the script with `ns.run`.\n\nThe script needs 1.6GB of free RAM plus the cost of each `ns` function it names, and early in the game home has only 8GB. The error says how much it needed.",
+    "description": "Run JavaScript inside the running Bitburner game and return what it returns. Use it for something the player wants that no other tool does, and not to try things out. The code is the body of an async function with the Netscript API in scope as `ns`, and it runs as its own script on the home server. Returns `value`, which has to survive JSON, and `logs`, the lines the code printed with `ns.print`.\n\nAwait every `ns` call that returns a promise (`ns.sleep`, `ns.hack` and so on): making another `ns` call while one is pending kills the script. Never loop without an `await`, because that freezes the whole game and the player has to force it to restart. The code is stopped after 25 seconds, so for anything longer, use `write_file` and start the script with `ns.run`.\n\nThe script needs 1.6GB of free RAM plus the cost of each `ns` function it names, and early in the game home has only 8GB. The error says how much it needed.",
     "inputSchema": {
       "type": "object",
       "properties": {

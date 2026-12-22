@@ -256,7 +256,7 @@ impl Catalog {
             if definition.tier > session.tier
                 && let Some(description) = &mut tool.description
             {
-                description.to_mut().push_str(permission::NOTICE);
+                description.to_mut().insert_str(0, permission::NOTICE);
             }
             let input = InputSchema::new(&tool.input_schema)
                 .with_context(|| format!("the inputSchema of {}", tool.name))?;

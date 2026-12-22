@@ -78,9 +78,7 @@ export function look(page: Document): Seen {
     const input = page.getElementById('terminal-input');
     const typing = editor ?? input;
     const seen: Seen = {
-        page: menu
-            ? textOf(menu.querySelector('[class*="active"]'))
-            : undefined,
+        page: menu ? pageName(menu, content) : undefined,
         stats: statsIn(overview),
         doing: activity(overview),
         dialogs: [...page.querySelectorAll('.MuiModal-root')]
@@ -110,6 +108,17 @@ export function look(page: Document): Seen {
         if (!menu && text.includes(UNFOCUS)) seen.page = FOCUSED;
     }
     return seen;
+}
+
+/**
+ * What's highlighted in the menu, without the number that can be in front of
+ * it. Some pages aren't in the menu, but they have a heading.
+ */
+function pageName(menu: Element, content: Element[]): string | undefined {
+    const active = tidy(textOf(menu.querySelector('[class*="active"]')));
+    if (active !== '') return active.split('\n').at(-1);
+    const headings = content.map((part) => textOf(part.querySelector('h4')));
+    return tidy(headings.join('\n')).split('\n')[0];
 }
 
 /**

@@ -215,3 +215,53 @@ test('says how much of home is ours and how much is left', async () => {
     assert.equal(home?.usedByMcp, 2.85);
     assert.equal(near?.freeRam, undefined);
 });
+
+test('adds up many copies of a script, and lists the rest', async () => {
+    const { game, runner, look } = start();
+    game.files.set(
+        'work.js',
+        'export async function main(ns) { await ns.sleep(1e6); }',
+    );
+    await runner(
+        'mcp/launch.js',
+        `ns.scp(['work.js'], 'near', 'home');
+        for (let i = 0; i < 6; i++) ns.exec('work.js', 'near', 2, 'far', i);
+        ns.exec('work.js', 'near', 3, 'odd');`,
+    );
+
+    const [near] = (await look({ hosts: ['near'] })) as {
+        scripts: Record<string, unknown>[];
+    }[];
+
+    const [one, many, ...rest] = near?.scripts ?? [];
+    assert.deepEqual(rest, []);
+    assert.equal(typeof one?.pid, 'number');
+    assert.deepEqual(one?.args, ['odd']);
+    assert.deepEqual(many, {
+        filename: 'work.js',
+        firstArg: 'far',
+        copies: 6,
+        threads: 12,
+    });
+});
+
+test('says how many rows of scripts it leaves out', async () => {
+    const { game, runner, look } = start();
+    game.files.set(
+        'work.js',
+        'export async function main(ns) { await ns.sleep(1e6); }',
+    );
+    await runner(
+        'mcp/launch.js',
+        `ns.scp(['work.js'], 'near', 'home');
+        for (let i = 0; i < 53; i++) ns.exec('work.js', 'near', 1, i);`,
+    );
+
+    const [near] = (await look({ hosts: ['near'] })) as {
+        scripts: unknown[];
+        scriptRowsLeftOut?: number;
+    }[];
+
+    assert.equal(near?.scripts.length, 50);
+    assert.equal(near?.scriptRowsLeftOut, 3);
+});

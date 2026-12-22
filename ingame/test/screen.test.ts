@@ -50,6 +50,36 @@ test('says which page it is and what is on it', () => {
     assert.equal(screen({}), 'Page: City\n\nSector-12\nTravel');
 });
 
+test('names a page without its number in the menu', () => {
+    const numbered = element('', {
+        '[class*="active"]': [element('22\nAugmentations')],
+    });
+    const main = element('', {
+        '.MuiDrawer-root': [numbered],
+        children: [element('', { children: [numbered] }), element('Install')],
+    });
+    const screen = createScreen(() => page([main]));
+
+    assert.equal(screen({}), 'Page: Augmentations\n\nInstall');
+});
+
+test('names a page that is not in the menu by its heading', () => {
+    const nothing = element('Terminal\nCity');
+    const list = element('Back\nFaction Augmentations - CyberSec', {
+        h4: [element('Faction Augmentations - CyberSec')],
+    });
+    const main = element('', {
+        '.MuiDrawer-root': [nothing],
+        children: [element('', { children: [nothing] }), list],
+    });
+    const screen = createScreen(() => page([main]));
+
+    assert.match(
+        String(screen({})),
+        /^Page: Faction Augmentations - CyberSec\n\nBack/,
+    );
+});
+
 test('leaves out what is hidden', () => {
     const secret = 'Click on this to upgrade your Source-File -1!';
     const screen = createScreen(() =>

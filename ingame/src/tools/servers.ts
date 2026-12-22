@@ -108,6 +108,41 @@ const ask = (question) => {
     }
 };`;
 
+/** The most rows of scripts to return. */
+const MAX_ROWS = 50;
+
+/** How many copies of a script to list one by one. */
+const MAX_COPIES = 5;
+
+/**
+ * What's running on a server. Some scripts start thousands of others, and those
+ * become one row for each script and first argument, without their pids. What
+ * there's little of comes first, because that's what starts the rest.
+ */
+const LIST = `
+const list = (host) => {
+    const groups = new Map();
+    for (const { pid, filename, args, threads } of ns.ps(host)) {
+        if (pid === self.pid) continue;
+        const key = JSON.stringify([filename, args[0] ?? null]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ pid, filename, args, threads });
+    }
+    const rows = [...groups.values()]
+        .sort((a, b) => a.length - b.length)
+        .flatMap((copies) => copies.length <= ${MAX_COPIES} ? copies : [{
+            filename: copies[0].filename,
+            firstArg: copies[0].args[0] ?? null,
+            copies: copies.length,
+            threads: copies.reduce((sum, { threads }) => sum + threads, 0),
+        }]);
+    const left = rows.length - ${MAX_ROWS};
+    return {
+        scripts: rows.slice(0, ${MAX_ROWS}),
+        ...(left > 0 ? { scriptRowsLeftOut: left } : {}),
+    };
+};`;
+
 /**
  * Everything that changes about some servers. A script of ours leaves itself out.
  *
@@ -115,7 +150,7 @@ const ask = (question) => {
  * @returns How to look
  */
 export function detailsOf(hosts: string[]): Look {
-    const code = `${ASK}
+    const code = `${ASK}${LIST}
 const round = (number) => Math.round(number * 100) / 100;
 return ${JSON.stringify(hosts)}.map((host) => {
     try {
@@ -129,10 +164,7 @@ return ${JSON.stringify(hosts)}.map((host) => {
             minSecurity: ask(() => ns.getServerMinSecurityLevel(host)),
             usedRam: round(ns.getServerUsedRam(host) - ours),
             maxRam: ns.getServerMaxRam(host),
-            scripts: ns
-                .ps(host)
-                .filter(({ pid }) => pid !== self.pid)
-                .map(({ pid, filename, args, threads }) => ({ pid, filename, args, threads })),
+            ...list(host),
         };
     } catch (thrown) {
         if (thrown?.name === 'ScriptDeath') throw thrown;
@@ -163,7 +195,7 @@ return ${JSON.stringify(hosts)}.map((host) => {
  * @returns How to look
  */
 export function runningOn(hosts: string[]): Look {
-    const code = `
+    const code = `${LIST}
 return ${JSON.stringify(hosts)}.map((host) => {
     try {
         return {
@@ -171,7 +203,7 @@ return ${JSON.stringify(hosts)}.map((host) => {
             root: ns.hasRootAccess(host),
             usedRam: Math.round(ns.getServerUsedRam(host) * 100) / 100,
             maxRam: ns.getServerMaxRam(host),
-            scripts: ns.ps(host).map(({ pid, filename, args, threads }) => ({ pid, filename, args, threads })),
+            ...list(host),
             leftOut: 'Home has no free RAM left for looking at money and security.',
         };
     } catch (thrown) {
@@ -224,9 +256,6 @@ return {
     rows,
 };`,
 };
-
-/** The most rows of scripts to return: the ones with the most threads. */
-const MAX_ROWS = 50;
 
 /**
  * RAM and threads, added up over the servers with root access.
