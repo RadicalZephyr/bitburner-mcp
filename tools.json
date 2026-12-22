@@ -1,5 +1,6 @@
 [
   {
+    "tier": "analyst",
     "name": "player",
     "description": "Read the current state of the player in the running Bitburner game: money, skills, HP, location, joined factions and jobs.",
     "inputSchema": {
@@ -11,6 +12,28 @@
       "title": "Player",
       "readOnlyHint": true,
       "openWorldHint": false
+    }
+  },
+  {
+    "tier": "player",
+    "name": "run_code",
+    "description": "Run JavaScript inside the running Bitburner game and return what it returns. The code is the body of an async function with the Netscript API in scope as `ns`, and it runs as its own script on the home server. Returns `value`, which has to survive JSON, and `logs`, the lines the code printed with `ns.print`.\n\nAwait every `ns` call that returns a promise (`ns.sleep`, `ns.hack` and so on): making another `ns` call while one is pending kills the script. Never loop without an `await`, because that freezes the whole game and the player has to force it to restart. The code is stopped after 25 seconds, so write a script file and start it with `ns.run` for anything longer.\n\nThe script needs 1.6GB of free RAM plus the cost of each `ns` function it names, and early in the game home has only 8GB. The error says how much it needed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The body of an async function, for example `return ns.getServerMaxRam('home');`"
+        }
+      },
+      "required": ["code"],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Run code",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": true
     }
   }
 ]

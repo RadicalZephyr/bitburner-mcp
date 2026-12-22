@@ -7,7 +7,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use bitburner_mcp::DaemonOptions;
+use bitburner_mcp::{DaemonOptions, Tier};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{
@@ -82,17 +82,22 @@ pub struct Client {
 impl Client {
     /// A client whose shim expects a daemon at `addr`, now or soon.
     pub fn spawn(addr: SocketAddr) -> Self {
-        Self::spawn_with(addr, || Ok(()))
+        Self::spawn_as(addr, Tier::Analyst)
+    }
+
+    pub fn spawn_as(addr: SocketAddr, tier: Tier) -> Self {
+        Self::spawn_with(addr, tier, || Ok(()))
     }
 
     pub fn spawn_with(
         addr: SocketAddr,
+        tier: Tier,
         start_daemon: impl Fn() -> anyhow::Result<()> + Send + Sync + 'static,
     ) -> Self {
         let (ours, theirs) = duplex(64 * 1024);
         let (reader, writer) = split(theirs);
         let shim = tokio::spawn(async move {
-            bitburner_mcp::shim(reader, writer, &addr.to_string(), start_daemon).await
+            bitburner_mcp::shim(reader, writer, &addr.to_string(), tier, start_daemon).await
         });
         let (from_server, to_server) = split(ours);
         Self {
@@ -146,6 +151,12 @@ impl Client {
             "params": {"name": "player", "arguments": {}, "_meta": meta()},
         }))
         .await;
+    }
+
+    /// Call a tool and return the response.
+    pub async fn call(&mut self, tool: &str, args: Value) -> Value {
+        let params = json!({"name": tool, "arguments": args, "_meta": meta()});
+        self.request("tools/call", params).await
     }
 
     /// Call `player` and return the text of its tool error.

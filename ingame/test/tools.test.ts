@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { NS } from '@ns';
+import { createQueue } from '../src/queue.ts';
 import { gameTools } from '../src/tools/index.ts';
 import { player } from '../src/tools/player.ts';
 
@@ -40,7 +41,9 @@ test('the game has exactly the tools in the catalog', () => {
     }[];
 
     assert.deepEqual(
-        Object.keys(gameTools({} as NS)).sort(),
+        Object.keys(
+            gameTools({ atExit() {} } as unknown as NS, createQueue()),
+        ).sort(),
         catalog.map((tool) => tool.name).sort(),
     );
 });

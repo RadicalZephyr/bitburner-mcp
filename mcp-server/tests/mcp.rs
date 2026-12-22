@@ -3,12 +3,22 @@
 
 mod common;
 
+use bitburner_mcp::Tier;
 use serde_json::{Value, json};
 
-use common::{Client, Daemon, meta, options};
+use common::{Client, Daemon, FakeGame, assert_works, error_text, meta, options};
 
-fn catalog() -> Value {
-    serde_json::from_str(include_str!("../../tools.json")).expect("tools.json should be JSON")
+/// What `tools/list` should show a tier: its part of `tools.json`, without
+/// our own `tier` field.
+fn catalog(tiers: &[&str]) -> Value {
+    let all: Vec<Value> =
+        serde_json::from_str(include_str!("../../tools.json")).expect("tools.json should be JSON");
+    all.into_iter()
+        .filter_map(|mut tool| {
+            let tier = tool.as_object_mut()?.remove("tier")?;
+            tiers.contains(&tier.as_str()?).then_some(tool)
+        })
+        .collect()
 }
 
 #[tokio::test]
@@ -41,7 +51,7 @@ async fn tools_can_be_listed_without_a_handshake() {
 
     let response = client.request("tools/list", json!({"_meta": meta()})).await;
 
-    assert_eq!(response["result"]["tools"], catalog());
+    assert_eq!(response["result"]["tools"], catalog(&["analyst"]));
 }
 
 #[tokio::test]
@@ -51,7 +61,7 @@ async fn tools_list_is_the_catalog() {
 
     let response = client.request("tools/list", json!({})).await;
 
-    assert_eq!(response["result"]["tools"], catalog());
+    assert_eq!(response["result"]["tools"], catalog(&["analyst"]));
 }
 
 #[tokio::test]
@@ -99,4 +109,66 @@ async fn hanging_up_before_the_handshake_is_clean_too() {
     let client = Client::spawn(daemon.addr);
 
     client.close().await.expect("a clean exit");
+}
+
+#[tokio::test]
+async fn an_analyst_can_not_tell_there_are_other_tools() {
+    let daemon = Daemon::start(options()).await;
+    let mut client = Client::spawn_as(daemon.addr, Tier::Analyst);
+
+    let hidden = client.call("run_code", json!({"code": ""})).await;
+    let missing = client.call("no_code", json!({"code": ""})).await;
+
+    assert_eq!(hidden["error"]["code"], -32602, "{hidden}");
+    assert_eq!(hidden["error"]["message"], "Unknown tool: run_code");
+    assert_eq!(missing["error"]["message"], "Unknown tool: no_code");
+}
+
+#[tokio::test]
+async fn each_client_has_its_own_tier() {
+    let daemon = Daemon::start(options()).await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    let mut analyst = Client::spawn_as(daemon.addr, Tier::Analyst);
+    let mut player = Client::spawn_as(daemon.addr, Tier::Player);
+    let list = json!({"_meta": meta()});
+
+    let seen = analyst.request("tools/list", list.clone()).await;
+    assert_eq!(seen["result"]["tools"], catalog(&["analyst"]));
+    let seen = player.request("tools/list", list).await;
+    assert_eq!(seen["result"]["tools"], catalog(&["analyst", "player"]));
+
+    assert_works(&mut player, &mut game).await;
+    let (response, ()) = tokio::join!(
+        player.call("run_code", json!({"code": "return 1"})),
+        async {
+            let call = game.receive().await;
+            assert_eq!(call["tool"], "run_code");
+            assert_eq!(call["args"], json!({"code": "return 1"}));
+            game.answer(call["id"].as_u64().unwrap(), json!({"value": 1}))
+                .await;
+        }
+    );
+    assert_eq!(common::result_value(&response), json!({"value": 1}));
+}
+
+#[tokio::test]
+async fn arguments_that_do_not_fit_never_reach_the_game() {
+    let daemon = Daemon::start(options()).await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    let mut client = Client::spawn_as(daemon.addr, Tier::Player);
+
+    for (args, problem) in [
+        (json!({}), "`code` is missing."),
+        (json!({"code": 1}), "`code` has to be a string."),
+        (
+            json!({"code": "", "extra": 1}),
+            "There is no argument called `extra`.",
+        ),
+    ] {
+        let response = client.call("run_code", args).await;
+        assert_eq!(error_text(&response), problem);
+    }
+
+    // The first call the game sees is a good one.
+    assert_works(&mut client, &mut game).await;
 }

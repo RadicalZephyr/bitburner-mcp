@@ -16,6 +16,7 @@ use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
+use crate::catalog::Tier;
 use crate::daemon::{CLIENT_PATH, STOP_PATH};
 
 /// How long a daemon gets to come up after we start it.
@@ -43,8 +44,8 @@ struct Envelope {
 /// Requests the daemon hasn't answered: id to method.
 type Open = HashMap<Value, String>;
 
-/// Pass a client's messages to the daemon at `addr`, calling `start_daemon`
-/// when there isn't one. Returns when the client hangs up.
+/// Pass a client's messages to the daemon at `addr`, which gives it the tools
+/// of `tier`, calling `start_daemon` when there isn't one. Returns when the client hangs up.
 ///
 /// If the daemon goes away, open requests fail and a new daemon takes over.
 /// That only works for a client that doesn't use the `initialize` handshake,
@@ -53,17 +54,19 @@ pub async fn shim<R, W>(
     reader: R,
     mut writer: W,
     addr: &str,
+    tier: Tier,
     start_daemon: impl Fn() -> Result<()>,
 ) -> Result<()>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
+    let path = format!("{CLIENT_PATH}?tier={tier}");
     let mut from_client = BufReader::new(reader).lines();
     let mut open = Open::new();
     let mut handshake = false;
     loop {
-        let mut daemon = connect(addr, &start_daemon).await?;
+        let mut daemon = connect(addr, &path, &start_daemon).await?;
         loop {
             tokio::select! {
                 line = from_client.next_line() => {
@@ -125,15 +128,15 @@ async fn write_line(writer: &mut (impl AsyncWrite + Unpin), line: &str) -> Resul
 }
 
 /// Connect to the daemon, starting one if nothing is listening.
-async fn connect(addr: &str, start_daemon: &impl Fn() -> Result<()>) -> Result<Socket> {
-    if let Some(socket) = try_connect(addr, CLIENT_PATH).await? {
+async fn connect(addr: &str, path: &str, start_daemon: &impl Fn() -> Result<()>) -> Result<Socket> {
+    if let Some(socket) = try_connect(addr, path).await? {
         return Ok(socket);
     }
     start_daemon().context("starting the daemon")?;
     let deadline = Instant::now() + START_TIMEOUT;
     while Instant::now() < deadline {
         sleep(RETRY).await;
-        if let Some(socket) = try_connect(addr, CLIENT_PATH).await? {
+        if let Some(socket) = try_connect(addr, path).await? {
             return Ok(socket);
         }
     }

@@ -1,4 +1,4 @@
-//! The command line. With no arguments it's the shim an MCP client starts, so
+//! The command line. Without a command it's the shim an MCP client starts, so
 //! stdout carries only JSON-RPC.
 
 use std::fs::File;
@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use bitburner_mcp::DaemonOptions;
+use bitburner_mcp::{DaemonOptions, Tier};
 use tokio::net::TcpListener;
 
 /// The one port we use: the game and the shims both dial it. Override with
@@ -42,20 +42,24 @@ async fn run() -> Result<()> {
     // Looked up now because Linux loses track of it once a build replaces the
     // file, and the shim has to start the new build.
     let exe = std::env::current_exe().context("finding our own path")?;
-    match std::env::args().nth(1).as_deref() {
-        None => {
-            let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
-            bitburner_mcp::shim(stdin, stdout, &bind, || start_daemon(&exe)).await
-        }
-        Some("daemon") => daemon(&bind).await,
-        Some("restart") => {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => shim(&bind, Tier::Analyst, &exe).await,
+        ["--tier", tier] => shim(&bind, tier.parse()?, &exe).await,
+        ["daemon"] => daemon(&bind).await,
+        ["restart"] => {
             bitburner_mcp::stop(&bind).await?;
             start_daemon(&exe)?;
             println!("restarted; the log is {}", log_path().display());
             Ok(())
         }
-        Some(other) => bail!("unknown command {other}; expected daemon, restart or nothing"),
+        _ => bail!("expected nothing, --tier TIER, daemon or restart"),
     }
+}
+
+async fn shim(bind: &str, tier: Tier, exe: &Path) -> Result<()> {
+    let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
+    bitburner_mcp::shim(stdin, stdout, bind, tier, || start_daemon(exe)).await
 }
 
 async fn daemon(bind: &str) -> Result<()> {

@@ -23,9 +23,9 @@ const GOODBYES = {
 export async function main(ns: NS): Promise<void> {
     ns.disableLog('asleep');
     const url = String(ns.args[0] ?? DEFAULT_URL);
-    const tools = gameTools(ns);
     // Every `ns` call from here on goes through the queue, except `asleep`.
     const queue = createQueue();
+    const tools = gameTools(ns, queue);
     const log = (text: string) => {
         // Printing only fails when we've been killed, and `asleep` below
         // notices that too.
@@ -40,7 +40,7 @@ export async function main(ns: NS): Promise<void> {
     for (;;) {
         log(`INFO: connecting to ${url}`);
         socket = new WebSocket(url);
-        const ending = await converse(socket, { version, tools, queue, log });
+        const ending = await converse(socket, { version, tools, log });
         if (ending !== 'closed') {
             await queue(() => ns.tprint(GOODBYES[ending]));
             return;

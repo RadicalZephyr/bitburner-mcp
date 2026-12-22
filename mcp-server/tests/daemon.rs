@@ -9,7 +9,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::Duration;
 
-use bitburner_mcp::DaemonOptions;
+use bitburner_mcp::{DaemonOptions, Tier};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::{TcpListener, TcpStream};
@@ -57,7 +57,7 @@ async fn closing_one_client_leaves_the_other_working() {
 #[tokio::test]
 async fn a_shim_starts_a_daemon_when_there_is_none() {
     let addr = free_addr().await;
-    let mut client = Client::spawn_with(addr, move || {
+    let mut client = Client::spawn_with(addr, Tier::Analyst, move || {
         tokio::spawn(async move {
             let listener = TcpListener::bind(addr).await?;
             bitburner_mcp::daemon(listener, options()).await
@@ -370,4 +370,23 @@ async fn the_program_exits_by_itself_after_losing_a_handshake() {
 
     // Its stdin is still open, so it can't be waiting for that.
     program.exited().await;
+}
+
+#[tokio::test]
+async fn an_unknown_tier_is_refused() {
+    let output = Command::new(env!("CARGO_BIN_EXE_bitburner-mcp"))
+        .args(["--tier", "wizard"])
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .expect("should run");
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(error.contains("unknown tier wizard"), "{error}");
+
+    let daemon = Daemon::start(options()).await;
+    match connect_async(format!("ws://{}/client?tier=wizard", daemon.addr)).await {
+        Err(Error::Http(response)) => assert_eq!(response.status(), 400),
+        other => panic!("{:?}", other.map(|_| "let in")),
+    }
 }

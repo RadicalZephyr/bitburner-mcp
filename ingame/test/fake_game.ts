@@ -1,0 +1,129 @@
+import type { NS } from '@ns';
+
+/** What `ns` calls throw once their script is dead. */
+class ScriptDeath extends Error {
+    override name = 'ScriptDeath';
+}
+
+/** A script in the fake game, following the game's rules for `ns` calls. */
+class Process {
+    logs: string[] = [];
+    dead = false;
+    exits = new Map<string, () => void>();
+    pending: ((reason: unknown) => void) | undefined;
+
+    /** Every `ns` call but `asleep` starts with this. */
+    enter() {
+        if (this.dead) throw new ScriptDeath();
+        if (this.pending) {
+            this.die();
+            throw 'CONCURRENCY ERROR';
+        }
+    }
+
+    die() {
+        if (this.dead) return;
+        this.pending?.(new ScriptDeath());
+        this.pending = undefined;
+        for (const callback of this.exits.values()) callback();
+        this.dead = true;
+    }
+
+    /** The `ns` calls that every script here can make. */
+    base(args: unknown[]) {
+        return {
+            args,
+            print: (text: string) => {
+                this.enter();
+                this.logs.push(text);
+            },
+            tprint: () => this.enter(),
+            disableLog: () => this.enter(),
+            clearLog: () => {
+                this.enter();
+                this.logs = [];
+            },
+            getScriptLogs: () => {
+                this.enter();
+                return [...this.logs];
+            },
+            atExit: (callback: () => void, id = 'default') => {
+                this.enter();
+                this.exits.set(id, callback);
+            },
+            sleep: (ms: number) => {
+                this.enter();
+                const slept = new Promise<void>((resolve, reject) => {
+                    const timer = setTimeout(() => {
+                        this.pending = undefined;
+                        resolve();
+                    }, ms);
+                    this.pending = (reason) => {
+                        clearTimeout(timer);
+                        reject(reason);
+                    };
+                });
+                // The game doesn't mind if nobody awaits this.
+                slept.catch(() => undefined);
+                return slept;
+            },
+        };
+    }
+}
+
+/**
+ * Enough of the game to run `run_code`, with `mcp.js` as its first script.
+ *
+ * @param freeGb - RAM left for `mcp.js` to claim
+ * @returns The game, with `ns` as `mcp.js` sees it
+ */
+export function fakeGame(freeGb = 100) {
+    const resident = new Process();
+    const scripts = new Map<number, Process>();
+    const files = new Map<string, string>();
+    const claims: number[] = [];
+    let ram = 2.1;
+
+    const ns = {
+        ...resident.base([]),
+        getPlayer: () => {
+            resident.enter();
+            return { skills: {}, money: 1 };
+        },
+        ramOverride: (wanted = 0) => {
+            resident.enter();
+            if (wanted > 0) claims.push(wanted);
+            if (wanted >= 2.1 && wanted - ram <= freeGb) ram = wanted;
+            return ram;
+        },
+        write: (file: string, text: string) => {
+            resident.enter();
+            files.set(file, text);
+        },
+        run: (file: string, _options: unknown, ...args: unknown[]) => {
+            resident.enter();
+            if (ram < 3.6) throw 'RAM USAGE ERROR';
+            const text = files.get(file) ?? '';
+            if (text.includes('TOO BIG')) {
+                resident.logs.push('run: This script requires 26.60GB of RAM.');
+                return 0;
+            }
+            const pid = scripts.size + 1;
+            const script = new Process();
+            scripts.set(pid, script);
+            const end = () => script.die();
+            import(`data:text/javascript,${encodeURIComponent(text)}`)
+                .then((module) => module.main(script.base(args)))
+                .then(end, end);
+            return pid;
+        },
+        kill: (pid: number) => {
+            resident.enter();
+            const script = scripts.get(pid);
+            if (!script || script.dead) return false;
+            script.die();
+            return true;
+        },
+    };
+    return { ns: ns as unknown as NS, resident, scripts, claims };
+}

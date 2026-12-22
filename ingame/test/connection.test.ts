@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import { converse } from '../src/connection.ts';
 import type { Socket, Tool } from '../src/connection.ts';
-import { createQueue } from '../src/queue.ts';
 
 /** The MCP server's end of a socket. */
 class FakeSocket implements Socket {
@@ -41,11 +40,11 @@ class FakeSocket implements Socket {
     }
 }
 
-function start(tools: Record<string, Tool> = {}, queue = createQueue()) {
+function start(tools: Record<string, Tool> = {}) {
     const socket = new FakeSocket();
     const logs: string[] = [];
     const log = (text: string) => void logs.push(text);
-    const ending = converse(socket, { version: '1.2.3', tools, queue, log });
+    const ending = converse(socket, { version: '1.2.3', tools, log });
     socket.open();
     socket.receive({ type: 'welcome' });
     const hello = socket.sent.shift();
@@ -114,51 +113,18 @@ test('goes quiet when the script is killed', async () => {
     assert.deepEqual(socket.sent, []);
 });
 
-test('runs one call at a time', async () => {
-    const first = Promise.withResolvers<string>();
-    const started: string[] = [];
-    const { socket } = start({
-        first: () => {
-            started.push('first');
-            return first.promise;
-        },
-        second: () => started.push('second'),
-    });
+test('answers calls as they finish', async () => {
+    const slow = Promise.withResolvers<string>();
+    const { socket } = start({ slow: () => slow.promise, fast: () => 'fast' });
 
-    socket.call(1, 'first');
-    socket.call(2, 'second');
+    socket.call(1, 'slow');
+    socket.call(2, 'fast');
     await settle();
-    assert.deepEqual(started, ['first']);
+    assert.deepEqual(socket.sent, [{ type: 'result', id: 2, value: 'fast' }]);
 
-    first.resolve('done');
+    slow.resolve('slow');
     await settle();
-    assert.deepEqual(started, ['first', 'second']);
-});
-
-test('a call left over from the last connection holds up the next', async () => {
-    const queue = createQueue();
-    const stuck = Promise.withResolvers<void>();
-    const started: string[] = [];
-    const tools = {
-        stuck: () => stuck.promise,
-        waiting: () => started.push('waiting'),
-        next: () => started.push('next'),
-    };
-    const old = start(tools, queue);
-    old.socket.call(1, 'stuck');
-    old.socket.call(2, 'waiting');
-    await settle();
-    old.socket.close();
-
-    const fresh = start(tools, queue);
-    fresh.socket.call(3, 'next');
-    await settle();
-    assert.deepEqual(started, []);
-
-    // `waiting` never runs: its caller was told the game disconnected.
-    stuck.resolve();
-    await settle();
-    assert.deepEqual(started, ['next']);
+    assert.deepEqual(socket.sent[1], { type: 'result', id: 1, value: 'slow' });
 });
 
 test('says why it ended', async () => {

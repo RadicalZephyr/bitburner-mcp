@@ -4,26 +4,25 @@ use anyhow::{Context, Result};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
     Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
-    ServerNotification, SubscriptionFilter, Tool, ToolListChangedNotification,
+    ServerNotification, SubscriptionFilter, ToolListChangedNotification,
 };
 use rmcp::service::{RequestContext, ServerInitializeError, SubscriptionContext};
 use rmcp::{RoleServer, ServerHandler, ServiceExt};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use crate::catalog::{Catalog, Tier};
 use crate::game::Game;
 
-/// The tool catalog: an array of MCP tool definitions.
-const TOOLS_JSON: &str = include_str!("../../tools.json");
-
-/// Serve MCP over a byte stream until the client closes it, running tools in
-/// `game`. Messages are newline-delimited JSON-RPC.
-pub(crate) async fn serve<R, W>(reader: R, writer: W, game: Game) -> Result<()>
+/// Serve MCP over a byte stream until the client closes it, running
+/// the tools of `tier` in `game`. Messages are newline-delimited JSON-RPC.
+pub(crate) async fn serve<R, W>(reader: R, writer: W, game: Game, tier: Tier) -> Result<()>
 where
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
 {
-    let running = match McpServer::new(game)?.serve((reader, writer)).await {
+    let catalog = Catalog::load(tier)?;
+    let running = match (McpServer { catalog, game }).serve((reader, writer)).await {
         Ok(running) => running,
         // The client left before its first request. That's a clean exit too.
         Err(ServerInitializeError::ConnectionClosed(_)) => return Ok(()),
@@ -34,15 +33,8 @@ where
 }
 
 struct McpServer {
-    tools: Vec<Tool>,
+    catalog: Catalog,
     game: Game,
-}
-
-impl McpServer {
-    fn new(game: Game) -> Result<Self> {
-        let tools = serde_json::from_str(TOOLS_JSON).context("parsing tools.json")?;
-        Ok(Self { tools, game })
-    }
 }
 
 impl ServerHandler for McpServer {
@@ -85,7 +77,7 @@ impl ServerHandler for McpServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(self.tools.clone()))
+        Ok(ListToolsResult::with_all_items(self.catalog.tools()))
     }
 
     async fn call_tool(
@@ -93,13 +85,18 @@ impl ServerHandler for McpServer {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if !self.tools.iter().any(|tool| tool.name == request.name) {
+        // One above the client's tier looks just like one that doesn't exist.
+        let Some(entry) = self.catalog.get(&request.name) else {
             return Err(ErrorData::invalid_params(
                 format!("Unknown tool: {}", request.name),
                 None,
             ));
+        };
+        let args = request.arguments.unwrap_or_default();
+        if let Err(err) = entry.check(&args) {
+            return Ok(CallToolResult::error(vec![ContentBlock::text(err.to_string())]).into());
         }
-        let args = Value::Object(request.arguments.unwrap_or_default());
+        let args = Value::Object(args);
         let result = match self.game.call(&request.name, args).await {
             Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
             // A tool error rather than a protocol error, so the client shows

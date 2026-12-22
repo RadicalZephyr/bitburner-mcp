@@ -1,12 +1,13 @@
 # 0002 -- The MCP server owns MCP
 
 <details>
-<summary><strong>Status:</strong> Accepted 2026-11-23</summary>
+<summary><strong>Status:</strong> Implemented 2026-12-21</summary>
 
-| Date       | Transition |
-| ---------- | ---------- |
-| 2026-11-22 | Drafted    |
-| 2026-11-23 | Accepted   |
+| Date       | Transition  |
+| ---------- | ----------- |
+| 2026-11-22 | Drafted     |
+| 2026-11-23 | Accepted    |
+| 2026-12-21 | Implemented |
 
 </details>
 
@@ -140,3 +141,12 @@ MCP server owning MCP makes the switch easier, not harder.
 > call in flight when the game drops fails at once, saying it may or may not have
 > finished, and is never retried. The frames are in
 > `mcp-server/src/protocol.rs`.
+>
+> And the definitions file is `tools.json`, an array of MCP tool definitions
+> with a `tier` added to each. The MCP server builds it in. The game doesn't
+> read it: a test checks that it has the same tools, which was enough.
+>
+> Only two tiers exist so far, analyst and player. `run_code` is player only,
+> because it can do whatever a script can, so a pair programmer who had it would
+> be a player. The pair programmer will write script files and leave starting
+> them to the person. That tier comes when it has a tool.

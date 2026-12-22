@@ -1,6 +1,7 @@
-import type { Queue } from './queue.ts';
-
-/** A tool's in-game half. What it returns has to survive JSON. */
+/**
+ * A tool's in-game half. What it returns has to survive JSON. Calls can
+ * overlap, so it has to queue its own `ns` calls.
+ */
 export type Tool = (args: Record<string, unknown>) => unknown;
 
 /**
@@ -19,7 +20,6 @@ export interface Options {
     /** Our version. The MCP server's has to be the same. */
     version: string;
     tools: Record<string, Tool>;
-    queue: Queue;
     log: (text: string) => void;
 }
 
@@ -50,15 +50,12 @@ type ErrorCode = 'unknown_tool' | 'failed';
  * @returns Why it's over
  */
 export function converse(socket: Socket, options: Options): Promise<Ending> {
-    const { version, tools, queue, log } = options;
+    const { version, tools, log } = options;
     let ending: Ending = 'closed';
-    let open = true;
 
     const send = (frame: FromGame) => socket.send(JSON.stringify(frame));
 
     async function answer(id: number, name: string, args: object) {
-        // The MCP server has already given up on this one, so don't start it.
-        if (!open) return;
         const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;
         if (tool === undefined) {
             const message = `The game has no tool called ${name}.`;
@@ -82,7 +79,6 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
     return new Promise((resolve) => {
         socket.onopen = () => send({ type: 'hello', version });
         socket.onclose = () => {
-            open = false;
             resolve(ending);
         };
         socket.onmessage = (event: MessageEvent<string>) => {
@@ -98,7 +94,7 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
                     break;
                 case 'call': {
                     const { id, tool, args } = frame;
-                    void queue(() => answer(id, tool, args));
+                    void answer(id, tool, args);
                     break;
                 }
                 default:

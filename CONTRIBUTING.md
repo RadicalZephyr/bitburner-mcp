@@ -120,6 +120,9 @@ Put behaviour in the daemon, not the shim. A change to the daemon reaches open
 sessions with `bitburner-mcp restart`, but a change to the shim needs every
 session restarted.
 
+A tool goes in `tools.json` with the lowest tier that should have it. The analyst
+tier never changes the game.
+
 The two halves check that their versions are equal when the game connects, so
 change the version in `mcp-server/Cargo.toml` and `ingame/package.json`
 together. A test fails if they differ.
@@ -133,6 +136,7 @@ Two rules come from the game:
 
 - Every `ns` call except `ns.asleep` goes through the queue `main` makes. An
   `ns` call made while an async one is pending kills the script, and
-  `ns.print` counts.
+  `ns.print` counts. Tool calls can overlap, so each tool queues its own.
 - Don't give anything the name of an `ns` function. The game charges RAM by
-  name, so a local variable called `run` costs 1GB.
+  name, so a local variable called `run` costs 1GB. When you do mean to pay for
+  one, add it to the list in `ingame/test/ram.test.ts`.

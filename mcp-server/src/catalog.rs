@@ -1,0 +1,179 @@
+//! The tool catalog: which tools there are, who may use them, and what
+//! arguments they take.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::str::FromStr;
+
+use anyhow::{Context, Error, Result, bail, ensure};
+use rmcp::model::{JsonObject, Tool};
+use serde::Deserialize;
+use serde_json::Value;
+
+const TOOLS_JSON: &str = include_str!("../../tools.json");
+
+/// How much a client may do. Each tier has everything the ones before it do.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[serde(rename_all = "snake_case")]
+pub enum Tier {
+    /// Reads the game and never changes it.
+    Analyst,
+    /// Does whatever a script can.
+    Player,
+}
+
+impl fmt::Display for Tier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Analyst => "analyst",
+            Self::Player => "player",
+        })
+    }
+}
+
+impl FromStr for Tier {
+    type Err = Error;
+
+    fn from_str(name: &str) -> Result<Self> {
+        match name {
+            "analyst" => Ok(Self::Analyst),
+            "player" => Ok(Self::Player),
+            _ => bail!("unknown tier {name}; expected analyst or player"),
+        }
+    }
+}
+
+/// One entry in `tools.json`: an MCP tool definition and its tier.
+#[derive(Deserialize)]
+struct Definition {
+    tier: Tier,
+    #[serde(flatten)]
+    tool: Tool,
+}
+
+/// The tools one client may use.
+pub(crate) struct Catalog(Vec<Entry>);
+
+pub(crate) struct Entry {
+    pub(crate) tool: Tool,
+    input: InputSchema,
+}
+
+/// The part of JSON Schema that we check. A definition that uses any more
+/// fails to load, because we'd be promising a check that nobody does.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct InputSchema {
+    r#type: ObjectType,
+    properties: BTreeMap<String, Property>,
+    #[serde(default)]
+    required: Vec<String>,
+    additional_properties: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ObjectType {
+    Object,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Property {
+    r#type: PropertyType,
+    #[serde(rename = "description")]
+    _description: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PropertyType {
+    String,
+    Number,
+    Boolean,
+}
+
+impl Catalog {
+    pub(crate) fn load(tier: Tier) -> Result<Self> {
+        Self::parse(TOOLS_JSON, tier).context("reading tools.json")
+    }
+
+    fn parse(json: &str, tier: Tier) -> Result<Self> {
+        let mut entries = Vec::new();
+        for definition in serde_json::from_str::<Vec<Definition>>(json)? {
+            let tool = definition.tool;
+            let input = InputSchema::new(&tool.input_schema)
+                .with_context(|| format!("the inputSchema of {}", tool.name))?;
+            if definition.tier <= tier {
+                entries.push(Entry { tool, input });
+            }
+        }
+        Ok(Self(entries))
+    }
+
+    pub(crate) fn tools(&self) -> Vec<Tool> {
+        self.0.iter().map(|entry| entry.tool.clone()).collect()
+    }
+
+    pub(crate) fn get(&self, name: &str) -> Option<&Entry> {
+        self.0.iter().find(|entry| entry.tool.name == name)
+    }
+}
+
+impl Entry {
+    /// Check arguments against the tool's schema. The error is for a model,
+    /// which can fix them and try again.
+    pub(crate) fn check(&self, args: &JsonObject) -> Result<()> {
+        for name in &self.input.required {
+            ensure!(args.contains_key(name), "`{name}` is missing.");
+        }
+        for (name, value) in args {
+            let Some(property) = self.input.properties.get(name) else {
+                bail!("There is no argument called `{name}`.");
+            };
+            let (fits, expected) = match property.r#type {
+                PropertyType::String => (value.is_string(), "a string"),
+                PropertyType::Number => (value.is_number(), "a number"),
+                PropertyType::Boolean => (value.is_boolean(), "a boolean"),
+            };
+            ensure!(fits, "`{name}` has to be {expected}.");
+        }
+        Ok(())
+    }
+}
+
+impl InputSchema {
+    fn new(schema: &JsonObject) -> Result<Self> {
+        let schema: Self = serde_json::from_value(Value::Object(schema.clone()))?;
+        let ObjectType::Object = schema.r#type;
+        ensure!(
+            !schema.additional_properties,
+            "additionalProperties has to be false"
+        );
+        for name in &schema.required {
+            ensure!(
+                schema.properties.contains_key(name),
+                "{name} is required but isn't a property"
+            );
+        }
+        Ok(schema)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_schema_we_do_not_fully_check_fails_to_load() {
+        let json = r#"[{"tier": "analyst", "name": "t", "inputSchema": {
+            "type": "object",
+            "properties": {"n": {"type": "number", "description": "", "minimum": 1}},
+            "additionalProperties": false
+        }}]"#;
+
+        let err = Catalog::parse(json, Tier::Analyst).err().expect("an error");
+
+        assert!(format!("{err:#}").contains("minimum"), "{err:#}");
+    }
+}
