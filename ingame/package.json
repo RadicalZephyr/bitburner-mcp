@@ -1,6 +1,6 @@
 {
     "name": "bitburner-mcp-ingame",
-    "version": "0.1.0-rc.2",
+    "version": "0.1.0-rc.3",
     "private": true,
     "license": "Apache-2.0",
     "description": "Runs the MCP server's tools inside Bitburner, as a Netscript script",
