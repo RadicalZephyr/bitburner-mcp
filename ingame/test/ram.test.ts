@@ -5,7 +5,14 @@ import ts from 'typescript';
 import { wrap } from '../src/runner.ts';
 import { statusOf } from '../src/script_status.ts';
 import { prepare, start } from '../src/tools/run_script.ts';
-import { detailsOf, SURVEY, totalsOf } from '../src/tools/servers.ts';
+import {
+    APART,
+    detailsOf,
+    runningOn,
+    SURVEY,
+    totalsOf,
+} from '../src/tools/servers.ts';
+import { COSTS } from '../src/on_demand.ts';
 import { waitFor } from '../src/tools/wait_until.ts';
 import { sample } from '../src/tools/watch.ts';
 
@@ -21,6 +28,17 @@ function costlyNames(): Set<string> {
         if (Number(cost) > 0) names.add(node.name.getText());
     });
     return names;
+}
+
+/** What one `ns` function costs, going by the same docs. */
+function costOf(name: string): number {
+    let gb = 0;
+    visit(read('NetscriptDefinitions.d.ts'), (node) => {
+        if (!ts.isMethodSignature(node) || node.name.getText() !== name) return;
+        const cost = /RAM cost: *([\d.]+)/.exec(node.getFullText())?.[1];
+        gb ||= Number(cost ?? 0);
+    });
+    return gb;
 }
 
 /** The names in some JavaScript that cost RAM, wherever they appear. */
@@ -70,35 +88,26 @@ test('the script around the code we run costs nothing', () => {
     assert.deepEqual([...charged(wrap(''))], []);
 });
 
-// A script needs 1.6GB on top of these.
-test('looking at servers costs what we say it does', () => {
-    assert.deepEqual([...charged(wrap(detailsOf(['x'])))].sort(), [
-        'getServerMaxMoney', // 0.1
-        'getServerMaxRam', // 0.05
-        'getServerMinSecurityLevel', // 0.1
-        'getServerMoneyAvailable', // 0.1
-        'getServerSecurityLevel', // 0.1
-        'getServerUsedRam', // 0.05
-        'hasRootAccess', // 0.05
-        'ps', // 0.2
-    ]);
-    assert.deepEqual([...charged(wrap(SURVEY))].sort(), [
-        'getServerGrowth', // 0.1
-        'getServerMaxMoney', // 0.1
-        'getServerMaxRam', // 0.05
-        'getServerMinSecurityLevel', // 0.1
-        'getServerNumPortsRequired', // 0.1
-        'getServerRequiredHackingLevel', // 0.1
-        'hasRootAccess', // 0.05
-        'scan', // 0.2
-    ]);
-    assert.deepEqual([...charged(wrap(totalsOf([])))].sort(), [
-        'getServerMaxRam', // 0.05
-        'getServerUsedRam', // 0.05
-        'hasRootAccess', // 0.05
-        'ps', // 0.2
-        'scan', // 0.2
-    ]);
+// Claiming too little would kill mcp.js, and too much would waste a new
+// player's RAM.
+test('looking at servers claims exactly what it uses', () => {
+    const looks = [
+        [detailsOf(['x']), 0.75],
+        [SURVEY, 0.8],
+        [totalsOf([]), 0.55],
+        [totalsOf(['x']), 0.35],
+        [runningOn(['x']), 0.35],
+    ] as const;
+    for (const [{ code, names }, gb] of looks) {
+        const used = [...charged(code)].sort();
+        assert.deepEqual([...names].sort(), used);
+        const total = used.reduce((sum, name) => sum + costOf(name), 0);
+        assert.equal(Number(total.toFixed(2)), gb);
+    }
+});
+
+test('what we pay for functions on demand is what the game charges', () => {
+    for (const [name, gb] of COSTS) assert.equal(costOf(name), gb, name);
 });
 
 // All together they'd need 4.2GB, which doesn't fit on a new player's home.

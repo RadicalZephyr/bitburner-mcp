@@ -1,5 +1,6 @@
 import vm from 'node:vm';
 import type { NS } from '@ns';
+import { COSTS, type Name } from '../src/on_demand.ts';
 
 /** A server in the fake game, by what `ns` calls say about it. */
 export interface FakeServer {
@@ -264,6 +265,9 @@ export function fakeGame(
 
     const launch: Launch = (file, host, threads, args) => {
         const text = disks.get(host)?.get(file) ?? '';
+        if (host === 'home' && free.gb < 1.6) {
+            return 'This script requires 1.60GB of RAM.';
+        }
         if (text.includes('TOO BIG')) {
             return 'This script requires 26.60GB of RAM.';
         }
@@ -298,7 +302,30 @@ export function fakeGame(
         return pid;
     };
 
+    const looking = serverCalls(
+        resident,
+        0,
+        servers,
+        disks,
+        launch,
+        sources,
+        levels,
+    );
+    /** The same calls, but `mcp.js` has to have paid for them. */
+    const paid = Object.fromEntries(
+        Object.entries(looking)
+            .filter(([name]) => COSTS.has(name as Name))
+            .map(([name, call]) => [
+                name,
+                (...given: unknown[]) => {
+                    pay(name, COSTS.get(name as Name) ?? 0);
+                    return (call as (...given: unknown[]) => unknown)(...given);
+                },
+            ]),
+    );
+
     const ns = {
+        ...paid,
         ...resident.base(args),
         getScriptName: () => {
             resident.enter();

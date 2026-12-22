@@ -38,7 +38,7 @@ export function gameTools(
     return {
         player: () => queue(() => player(ns)),
         ...createFileTools(ns, queue, files),
-        servers: createServers(runner),
+        servers: createServers(ns, queue, runner, onDemand),
         watch: createWatch(runner),
         wait_until: createWaitUntil(runner),
         script_log: createScriptLog(ns, queue, runner),

@@ -92,6 +92,8 @@ async function play(name, port, results) {
         ],
         { stdio: 'ignore', cwd: work },
     );
+    // One from an earlier run can still be there, with another build.
+    execFileSync(SERVER, ['restart', '--force'], { env: { ...process.env, ...env } });
     const setup = await connect(['--tier', 'player'], env);
     let cost = 0;
     try {

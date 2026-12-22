@@ -19,6 +19,9 @@ const LAST_WORDS_MS = 1_000;
  */
 const WAITING = '__bitburnerMcpRunner';
 
+/** The code never ran, most often because there's no RAM for it. */
+export class NotStarted extends Error {}
+
 /** What a script made of its code. */
 export interface Result {
     value: unknown;
@@ -83,7 +86,7 @@ export function createRunner(
             pid = scripts.start(file, [id], { temporary: true });
         } catch (thrown) {
             const reason = (thrown as Error).message;
-            throw new Error(
+            throw new NotStarted(
                 `The script didn't start. ${withoutWrapper(reason)}`,
             );
         }

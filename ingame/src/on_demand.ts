@@ -7,14 +7,42 @@ import type { NS } from '@ns';
  * doesn't look inside strings. So these names have to stay strings: written as
  * plain property names, they'd be charged like any other.
  */
-const COSTS = new Map<Name, number>([
+export const COSTS = new Map<Name, number>([
     ['run', 1],
     ['kill', 0.5],
     ['ls', 0.2],
     ['getScriptRam', 0.1],
+    ['scan', 0.2],
+    ['ps', 0.2],
+    ['hasRootAccess', 0.05],
+    ['getServerMoneyAvailable', 0.1],
+    ['getServerMaxMoney', 0.1],
+    ['getServerSecurityLevel', 0.1],
+    ['getServerMinSecurityLevel', 0.1],
+    ['getServerRequiredHackingLevel', 0.1],
+    ['getServerNumPortsRequired', 0.1],
+    ['getServerGrowth', 0.1],
+    ['getServerUsedRam', 0.05],
+    ['getServerMaxRam', 0.05],
 ]);
 
-type Name = 'run' | 'kill' | 'ls' | 'getScriptRam';
+export type Name =
+    | 'run'
+    | 'kill'
+    | 'ls'
+    | 'getScriptRam'
+    | 'scan'
+    | 'ps'
+    | 'hasRootAccess'
+    | 'getServerMoneyAvailable'
+    | 'getServerMaxMoney'
+    | 'getServerSecurityLevel'
+    | 'getServerMinSecurityLevel'
+    | 'getServerRequiredHackingLevel'
+    | 'getServerNumPortsRequired'
+    | 'getServerGrowth'
+    | 'getServerUsedRam'
+    | 'getServerMaxRam';
 
 /** `ns` functions paid for when they're first used. Use it in the queue. */
 export interface OnDemand {
@@ -24,6 +52,10 @@ export interface OnDemand {
      * @throws If there isn't enough free RAM
      */
     claim(...names: Name[]): void;
+    /** Pay for functions if there's room, and say whether there was. */
+    fits(...names: Name[]): boolean;
+    /** Whether a function is paid for already. */
+    has(name: Name): boolean;
     /** Pay for one function, and get it. */
     use<N extends Name>(name: N): NS[N];
 }
@@ -48,7 +80,7 @@ export function createOnDemand(ns: NS): OnDemand {
         // The game rounds to hundredths, and changes nothing if it can't fit.
         if (ns.ramOverride(wanted) < wanted - 0.005) {
             throw new Error(
-                `There isn't enough free RAM on home: mcp/mcp.js needs ${extra}GB more for itself to do this.`,
+                `There isn't enough free RAM on home: mcp/mcp.js needs ${Number(extra.toFixed(2))}GB more for itself to do this.`,
             );
         }
         for (const name of missing) claimed.add(name);
@@ -56,6 +88,15 @@ export function createOnDemand(ns: NS): OnDemand {
 
     return {
         claim,
+        fits(...names) {
+            try {
+                claim(...names);
+                return true;
+            } catch {
+                return false;
+            }
+        },
+        has: (name) => claimed.has(name),
         use(name) {
             claim(name);
             return ns[name];

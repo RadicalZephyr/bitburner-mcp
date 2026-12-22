@@ -1,30 +1,77 @@
+import type { NS } from '@ns';
 import type { Tool } from '../connection.ts';
-import type { Runner } from '../runner.ts';
+import type { Name, OnDemand } from '../on_demand.ts';
+import type { Queue } from '../queue.ts';
+import { NotStarted, type Runner } from '../runner.ts';
+
+/** Some code that looks at servers, and the `ns` functions it uses. */
+export interface Look {
+    code: string;
+    names: Name[];
+}
 
 /**
  * Make the tool that looks at servers: the ones it's asked for in detail, all
  * of them in a table, or what's running on them added up.
  *
- * It runs as a script, because `mcp.js` would never get back the RAM for all
- * these `ns` functions. That's also why the code below is text: the game would
- * charge `mcp.js` for every function it named.
+ * A script of its own gives its RAM back, so that's best once `mcp.js` has paid
+ * for starting scripts. Until then it's cheaper to look from here, and a new
+ * player's home may not have room for anything else. The code below is text
+ * either way, or the game would charge `mcp.js` for every function in it.
  *
+ * @param ns - Netscript API
+ * @param queue - The one queue for `ns` calls
  * @param runner - Runs code as a script
+ * @param onDemand - The `ns` functions that cost extra
  * @returns The tool
  */
-export function createServers(runner: Runner): Tool {
+export function createServers(
+    ns: NS,
+    queue: Queue,
+    runner: Runner,
+    onDemand: OnDemand,
+): Tool {
+    async function apart({ code }: Look): Promise<unknown> {
+        const { value } = await runner('mcp/servers.js', APART + code);
+        return value;
+    }
+
+    function fromHere({ code, names }: Look): Promise<unknown> {
+        return queue(() => {
+            try {
+                onDemand.claim(...names);
+            } catch (thrown) {
+                throw new Error(
+                    `${(thrown as Error).message} What's running there leaves too little. The player can type \`free\` and \`ps\` in the terminal to see it, and stop a script with \`kill\`.`,
+                );
+            }
+            // Nothing to leave out: we're on home for good.
+            return new Function('ns', 'self', code)(ns, { ram: 0, pid: 0 });
+        });
+    }
+
     return async ({ hosts, summary }) => {
         const asked = (hosts ?? []) as string[];
-        const code =
-            summary === true
-                ? totalsOf(asked)
-                : asked.length > 0
-                  ? detailsOf(asked)
-                  : SURVEY;
-        const { value } = await runner('mcp/servers.js', code);
-        return value;
+        const detailed = summary !== true && asked.length > 0;
+        const look = detailed
+            ? detailsOf(asked)
+            : summary === true
+              ? totalsOf(asked)
+              : SURVEY;
+        try {
+            if (onDemand.has('run')) return await apart(look);
+        } catch (thrown) {
+            if (!(thrown instanceof NotStarted)) throw thrown;
+        }
+        // What's running matters most when there's no room for the rest.
+        const tight =
+            detailed && !(await queue(() => onDemand.fits(...look.names)));
+        return fromHere(tight ? runningOn(asked) : look);
     };
 }
+
+/** What a script of its own has to leave out of what it sees. */
+export const APART = 'const self = { ram: ns.ramOverride(), pid: ns.pid };';
 
 /** Not every kind of server has everything we ask for. */
 const ASK = `
@@ -37,17 +84,17 @@ const ask = (question) => {
 };`;
 
 /**
- * Everything that changes about some servers. Our script leaves itself out.
+ * Everything that changes about some servers. A script of ours leaves itself out.
  *
  * @param hosts - The servers' names
- * @returns Code for the runner
+ * @returns How to look
  */
-export function detailsOf(hosts: string[]): string {
-    return `${ASK}
+export function detailsOf(hosts: string[]): Look {
+    const code = `${ASK}
 const round = (number) => Math.round(number * 100) / 100;
 return ${JSON.stringify(hosts)}.map((host) => {
     try {
-        const ours = host === 'home' ? ns.ramOverride() : 0;
+        const ours = host === 'home' ? self.ram : 0;
         return {
             host,
             root: ns.hasRootAccess(host),
@@ -59,7 +106,7 @@ return ${JSON.stringify(hosts)}.map((host) => {
             maxRam: ns.getServerMaxRam(host),
             scripts: ns
                 .ps(host)
-                .filter(({ pid }) => pid !== ns.pid)
+                .filter(({ pid }) => pid !== self.pid)
                 .map(({ pid, filename, args, threads }) => ({ pid, filename, args, threads })),
         };
     } catch (thrown) {
@@ -68,13 +115,67 @@ return ${JSON.stringify(hosts)}.map((host) => {
         return { host, error: String(thrown).split('\\n\\n')[1] ?? String(thrown) };
     }
 });`;
+    return {
+        code,
+        names: [
+            'hasRootAccess',
+            'getServerMoneyAvailable',
+            'getServerMaxMoney',
+            'getServerSecurityLevel',
+            'getServerMinSecurityLevel',
+            'getServerUsedRam',
+            'getServerMaxRam',
+            'ps',
+        ],
+    };
+}
+
+/**
+ * Only the RAM of some servers and what's running there, for when there's no
+ * RAM to look at the rest.
+ *
+ * @param hosts - The servers' names
+ * @returns How to look
+ */
+export function runningOn(hosts: string[]): Look {
+    const code = `
+return ${JSON.stringify(hosts)}.map((host) => {
+    try {
+        return {
+            host,
+            root: ns.hasRootAccess(host),
+            usedRam: Math.round(ns.getServerUsedRam(host) * 100) / 100,
+            maxRam: ns.getServerMaxRam(host),
+            scripts: ns.ps(host).map(({ pid, filename, args, threads }) => ({ pid, filename, args, threads })),
+            leftOut: 'Home has no free RAM left for looking at money and security.',
+        };
+    } catch (thrown) {
+        if (thrown?.name === 'ScriptDeath') throw thrown;
+        return { host, error: String(thrown).split('\\n\\n')[1] ?? String(thrown) };
+    }
+});`;
+    return {
+        code,
+        names: ['hasRootAccess', 'getServerUsedRam', 'getServerMaxRam', 'ps'],
+    };
 }
 
 /**
  * What stays the same about every server we can reach, easiest first. It's a
  * table, because there are about 70 and the names would be most of the text.
  */
-export const SURVEY = `${ASK}
+export const SURVEY: Look = {
+    names: [
+        'scan',
+        'hasRootAccess',
+        'getServerRequiredHackingLevel',
+        'getServerNumPortsRequired',
+        'getServerMaxRam',
+        'getServerMaxMoney',
+        'getServerMinSecurityLevel',
+        'getServerGrowth',
+    ],
+    code: `${ASK}
 const from = new Map([['home', null]]);
 for (const [host] of from) {
     for (const next of ns.scan(host)) {
@@ -96,7 +197,8 @@ rows.sort((a, b) => a[3] - b[3]);
 return {
     columns: ['host', 'connectFrom', 'root', 'hackingLevel', 'portsNeeded', 'maxRam', 'maxMoney', 'minSecurity', 'growth'],
     rows,
-};`;
+};`,
+};
 
 /** The most rows of scripts to return: the ones with the most threads. */
 const MAX_ROWS = 50;
@@ -105,22 +207,22 @@ const MAX_ROWS = 50;
  * RAM and threads, added up over the servers with root access.
  *
  * @param hosts - The servers to count, or none for every one we can reach
- * @returns Code for the runner
+ * @returns How to look
  */
-export function totalsOf(hosts: string[]): string {
+export function totalsOf(hosts: string[]): Look {
     const all = `
 const hosts = new Set(['home']);
 for (const host of hosts) for (const next of ns.scan(host)) hosts.add(next);`;
     const some = `
 const hosts = new Set(${JSON.stringify(hosts)});`;
-    return `${hosts.length > 0 ? some : all}
+    const code = `${hosts.length > 0 ? some : all}
 let count = 0, maxRam = 0, usedRam = 0;
 const totals = new Map();
 for (const host of hosts) {
     if (!ns.hasRootAccess(host)) continue;
     count += 1;
     maxRam += ns.getServerMaxRam(host);
-    usedRam += ns.getServerUsedRam(host) - (host === 'home' ? ns.ramOverride() : 0);
+    usedRam += ns.getServerUsedRam(host) - (host === 'home' ? self.ram : 0);
     for (const { filename, args, threads } of ns.ps(host)) {
         if (filename.startsWith('mcp/')) continue;
         const key = JSON.stringify([filename, args[0] ?? null]);
@@ -141,4 +243,14 @@ return {
     rows: rows.slice(0, ${MAX_ROWS}),
     rowsLeftOut: Math.max(rows.length - ${MAX_ROWS}, 0),
 };`;
+    return {
+        code,
+        names: [
+            ...(hosts.length > 0 ? [] : (['scan'] as const)),
+            'hasRootAccess',
+            'getServerMaxRam',
+            'getServerUsedRam',
+            'ps',
+        ],
+    };
 }

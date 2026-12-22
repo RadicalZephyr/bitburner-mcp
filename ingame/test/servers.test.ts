@@ -17,10 +17,13 @@ const SERVERS: Record<string, FakeServer> = {
 function start(freeGb = 100) {
     const game = fakeGame(freeGb, 'mcp/mcp.js', [], SERVERS);
     const { ns } = game;
-    const scripts = createScripts(ns, createOnDemand(ns));
-    const runner = createRunner(ns, createQueue(), scripts, 200);
-    const servers = createServers(runner);
-    return { game, runner, look: async (args = {}) => servers(args) };
+    const onDemand = createOnDemand(ns);
+    const queue = createQueue();
+    const scripts = createScripts(ns, onDemand);
+    const runner = createRunner(ns, queue, scripts, 200);
+    const servers = createServers(ns, queue, runner, onDemand);
+    const look = async (args = {}) => servers(args);
+    return { game, runner, onDemand, look };
 }
 
 test('says how the servers it is asked for are doing', async () => {
@@ -42,7 +45,8 @@ test('says how the servers it is asked for are doing', async () => {
 });
 
 test('shows running scripts on home, but not itself or its RAM', async () => {
-    const { runner, look } = start();
+    const { runner, onDemand, look } = start();
+    onDemand.claim('run', 'kill');
     const other = runner('mcp/other.js', 'await ns.sleep(50);');
 
     const [home] = (await look({ hosts: ['home'] })) as {
@@ -111,19 +115,18 @@ test('finds every server once, easiest first', async () => {
     }
 });
 
-test('mcp.js only pays for starting scripts', async () => {
+test('mcp.js pays for what it looks at, once', async () => {
     const { game, look } = start();
 
-    await look();
-    await look({ hosts: ['near'] });
+    for (let i = 0; i < 2; i++) {
+        await look({ hosts: ['near'] });
+        await look();
+        await look({ summary: true });
+    }
 
-    assert.deepEqual(game.claims, [3.6]);
-});
-
-test('explains when there is too little RAM', async () => {
-    const { look } = start(1);
-
-    await assert.rejects(look(), /isn't enough free RAM/);
+    // Less than the 3.6GB that starting scripts would take it to.
+    const claims = game.claims.map((gb) => Number(gb.toFixed(2)));
+    assert.deepEqual(claims, [2.85, 3.35]);
 });
 
 test('adds up RAM and threads, without our own scripts', async () => {
@@ -157,4 +160,45 @@ test('adds up RAM and threads, without our own scripts', async () => {
     assert.deepEqual((near as { rows: unknown }).rows, [
         ['grow.js', 'n00dles', 3, 1],
     ]);
+});
+
+test('looks from mcp.js until starting scripts is paid for', async () => {
+    const { game, onDemand, look } = start();
+
+    const [before] = (await look({ hosts: ['near'] })) as { host: string }[];
+    assert.equal(before?.host, 'near');
+    assert.deepEqual(game.started, []);
+
+    onDemand.claim('run', 'kill');
+    assert.deepEqual(await look({ hosts: ['near'] }), [before]);
+    assert.equal(game.started.length, 1);
+});
+
+test('looks from mcp.js when there is no room for a script', async () => {
+    const { game, onDemand, look } = start();
+    onDemand.claim('run', 'kill');
+    game.free.gb = 1;
+
+    const [near] = (await look({ hosts: ['near'] })) as { host: string }[];
+    assert.equal(near?.host, 'near');
+});
+
+test('still says what is running when there is room for little more', async () => {
+    const { look } = start(0.5);
+
+    const [near] = (await look({ hosts: ['near'] })) as {
+        money?: number;
+        scripts: unknown[];
+        leftOut: string;
+    }[];
+
+    assert.deepEqual(near?.scripts, []);
+    assert.equal(near?.money, undefined);
+    assert.match(near?.leftOut ?? '', /no free RAM/);
+});
+
+test('says what to do when home has no room at all', async () => {
+    const { look } = start(0.2);
+
+    await assert.rejects(look({ hosts: ['near'] }), /0\.35GB more.*`kill`/s);
 });
