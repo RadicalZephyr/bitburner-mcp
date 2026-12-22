@@ -10,8 +10,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::daemon::Socket;
 use crate::game::Game;
 use crate::protocol::{FromGame, ToGame};
-
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+use crate::script::GameScript;
 
 /// How long a new connection gets to say `hello`.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
@@ -19,22 +18,20 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the game gets to close its side after we close ours.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// Run one game's connection until it closes.
-pub(crate) async fn run(mut socket: Socket, game: &Game) -> Result<()> {
+/// Run one game's connection until it closes. A game that isn't running
+/// `script` gets it, and stays connected while it replaces itself.
+pub(crate) async fn run(mut socket: Socket, game: &Game, script: &GameScript) -> Result<()> {
     let version = timeout(HELLO_TIMEOUT, hello(&mut socket))
         .await
         .context("no hello in time")??;
 
-    if version != VERSION {
-        tracing::warn!(%version, ours = VERSION, "game script is a different version");
-        game.saw_outdated();
-        send(&mut socket, &ToGame::Outdated { version: VERSION }).await?;
-        close(socket).await;
-        return Ok(());
-    }
-
-    let (connection_id, mut frames) = game.connect();
-    tracing::info!("game connected");
+    let (connection_id, mut frames) = if version == script.version() {
+        tracing::info!(%version, "game connected");
+        game.connect()
+    } else {
+        tracing::info!(%version, to = script.version(), "updating the game script");
+        game.update(script)
+    };
     let ended = loop {
         tokio::select! {
             frame = frames.recv() => match frame {
@@ -78,6 +75,10 @@ fn receive(game: &Game, connection_id: u64, text: &str) {
         Ok(FromGame::Error { id, code, message }) => {
             tracing::warn!(id, code, message, "tool failed in the game");
             game.answer(connection_id, id, Err(message));
+        }
+        Ok(FromGame::UpdateFailed { message }) => {
+            tracing::warn!(message, "the game script couldn't update itself");
+            game.update_failed(connection_id, message);
         }
         Ok(FromGame::Hello { .. }) => tracing::warn!("ignoring a second hello"),
         Err(err) => tracing::warn!(%err, "ignoring a frame we can't read"),

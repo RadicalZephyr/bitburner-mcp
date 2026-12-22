@@ -10,7 +10,9 @@ Naming: the Rust half is "the MCP server". "Proxy" means the planned in-game sta
 
 ## Commands
 
-Each half is built from its own directory. There is no root build.
+`mise run deploy` at the root builds both halves and restarts the daemon, which updates the game by itself. That's the whole loop after a change on either side, except for `src/shim.rs` and `src/main.rs`, which need the sessions restarted. `mise run build` only builds.
+
+The MCP server has `ingame/dist/mcp/mcp.js` built in, so build `ingame/` before running cargo, and again after changing it.
 
 `ingame/` (Node 22, pinned in `ingame/mise.toml`):
 
@@ -26,7 +28,7 @@ Each half is built from its own directory. There is no root build.
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt` before committing
 - `cargo test`, or `cargo test <name>` for one. Every test runs a JSON-lines client through a shim and a daemon: `tests/mcp.rs` is what the client sees, `tests/game.rs` adds a websocket playing the game, `tests/daemon.rs` is sharing, restarts and the real binary. Keep MCP crate types out of them, so they survive replacing the crate
 - `cargo run` is the shim, for the analyst tier unless you add `-- --tier player`: it speaks MCP on stdio and starts a daemon on `127.0.0.1:12526` if there isn't one; `BITBURNER_MCP_BIND` overrides. stdout carries only JSON-RPC.
-- `cargo build --release && target/release/bitburner-mcp restart` puts a change into every open session, new tools included. Only a change to `src/shim.rs` or `src/main.rs` needs the sessions restarted. The daemon logs to `bitburner-mcp.log` in the system temp directory
+- `target/release/bitburner-mcp restart` puts a release build into every open session, new tools included. The daemon logs to `bitburner-mcp.log` in the system temp directory
 
 ## How the halves connect
 
@@ -36,12 +38,16 @@ MCP client, stdio (newline-delimited JSON-RPC), shim, websocket, daemon, websock
 - One port for everything: the game at `/`, shims at `/client`, `restart` at `/stop`. The daemon exits after a minute without shims.
 - `tools.json` at the repo root is the catalog, an array of MCP tool definitions embedded at build time, each with a `tier`. `mcp-server/src/catalog.rs` filters by tier and checks arguments. It only knows required, known and typed arguments, and refuses to load a schema that uses more.
 - A session's tier comes from its shim: `bitburner-mcp --tier player`, or analyst without it.
-- The frames are in `mcp-server/src/protocol.rs`. The game opens with `hello` and its version, which has to equal the MCP server's: `Cargo.toml` and `ingame/package.json` move together, and a test checks it. `hello` and `outdated` can never change shape.
+- The frames are in `mcp-server/src/protocol.rs`. The game opens with `hello` and its version, which is the release and a hash of the code (`ingame/build/stamp.ts`). If that isn't the version the daemon has built in (`mcp-server/src/script.rs`), `outdated` sends the game the right script.
+- `ingame/src/updater.ts` writes that over its own file, starts it, and stays until `replaced` says it has taken over. If that fails, it puts its file back and says why in `update_failed`, which is what calls then answer.
+- `hello`, `outdated`, `update_failed` and `replaced` can never change shape, because versions that differ use them to update each other.
+- The release version is in `Cargo.toml` and `ingame/package.json`, which move together. A test checks it.
 - The MCP server sends calls as they come and matches answers by id. Keeping `ns` calls from overlapping is the game's job.
 - One game at a time, and the newest wins; the old one gets `replaced` and must not reconnect. Calls are never retried, because a failed one may still have happened.
 - `admit` in `mcp-server/src/daemon.rs` checks `Origin`, so web pages can't pose as the game or act as a client.
 - In the game, `ingame/src/connection.ts` speaks the protocol and `ingame/src/tools/` has one file per tool. A test checks that the tools match `tools.json`. Calls can overlap, so a tool queues its own `ns` calls.
-- `run_code` runs each piece of code as a script of its own, `mcp/run_code.js`, so its mistakes can't kill `mcp.js` and it gets its own RAM. `mcp.js` claims the 1.5GB for `ns.run` and `ns.kill` with `ns.ramOverride` the first time it's used.
+- `run_code` runs each piece of code as a script of its own, `mcp/run_code.js`, so its mistakes can't kill `mcp.js` and it gets its own RAM.
+- `ingame/src/scripts.ts` starts and kills scripts. It claims the 1.5GB for `ns.run` and `ns.kill` with `ns.ramOverride` the first time, so `mcp.js` costs 2.1GB until then.
 - The port lives in exactly two places: `DEFAULT_BIND` in `mcp-server/src/main.rs` and `DEFAULT_URL` in `ingame/src/main.ts`. Change both.
 - stdin EOF ends the shim. The game gets 6 seconds to find a new daemon before a call says it isn't connected; keep that above `RECONNECT_MS` in `ingame/src/main.ts`.
 
@@ -50,7 +56,7 @@ MCP client, stdio (newline-delimited JSON-RPC), shim, websocket, daemon, websock
 The reference is `../bitburner-src` checked out at the `v3.0.1` tag, the version the game runs. Its `dev` branch pre-bumps `package.json` to the next version, so the number there is not a release. Verify there rather than from memory when something looks off.
 
 - **No overlapping Netscript calls.** `checkEnvFlags` in `src/Netscript/NetscriptHelpers.tsx` runs on every `ns` call and kills the script if another async `ns` call is still pending. `asleep` is exempt and never marks itself as running, which is why `main` parks on `ns.asleep` or plain promises while the websocket handlers do the work. So every `ns` call except `asleep`, `ns.print` included, goes through the one queue `main` makes (`ingame/src/queue.ts`). It outlives connections, because a call from the last one may still be running.
-- **Static RAM.** `src/Script/RamCalculations.ts` walks the bundle's AST: every referenced `ns.*` function adds its cost (`src/Netscript/RamCostGenerator.ts`), and the identifiers `window` and `document` add 25GB each. Keep them out of the bundle, dependencies included. It goes by name alone, so a local variable called `run` costs 1GB; `test/ram.test.ts` lists what we mean to pay for. Check the cost with `mem mcp/mcp.js` in the game or the Remote File API's `calculateRam`.
+- **Static RAM.** `src/Script/RamCalculations.ts` walks the bundle's AST: every referenced `ns.*` function adds its cost (`src/Netscript/RamCostGenerator.ts`), and the identifiers `window` and `document` add 25GB each. Keep them out of the bundle, dependencies included. It goes by name alone, so a local variable called `run` or a property called `connect` costs what the `ns` function does; `test/ram.test.ts` lists what we mean to pay for. Check the cost with `mem mcp/mcp.js` in the game or the Remote File API's `calculateRam`.
 - **One file.** The game loads a script as a single blob-URL ES module on the main thread (`src/NetscriptJSEvaluator.ts`). The build must emit exactly `dist/mcp/mcp.js`: no chunks, no dynamic imports. The entry point contract is `export async function main(ns)`.
 - **Kill semantics.** Killing the script runs the `ns.atExit` handler (which closes the socket) and makes the next `ns` call throw `ScriptDeath` (`src/Netscript/ScriptDeath.ts`). A catch-all around `ns` calls in a tool handler must rethrow it, or the script turns into a zombie that keeps answering requests.
 - **Types.** `@ns` resolves to `ingame/NetscriptDefinitions.d.ts`, the definition file the running game serves through the RFA `getDefinitionFile` method. Refresh it from the game when the game updates. It should be byte-identical to `src/ScriptEditor/NetscriptDefinitions.d.ts` at the matching tag; never copy it from `dev`, which is ahead of the release. It is excluded from prettier.
@@ -59,7 +65,7 @@ The reference is `../bitburner-src` checked out at the `v3.0.1` tag, the version
 ## Neighbouring repos
 
 - `../bitburner-src`: game source. Entry points worth knowing: `src/RemoteFileAPI/` (the outbound-websocket precedent and the file-push protocol on port 12525) and `electron/` (window preferences and the preload, which is why the page has no Node access).
-- `../bitburner-scripts`: the user's own game scripts. Its `bitburner-filesync` config pushes `dist/` into the game over port 12525; pointing it at `ingame/dist` is the quickest way to load `mcp/mcp.js`.
+- `../bitburner-scripts`: the user's own game scripts. Its `bitburner-filesync` config pushes `dist/` into the game over port 12525; pointing it at `ingame/dist` is one way to load `mcp/mcp.js` the first time.
 
 ## Conventions
 

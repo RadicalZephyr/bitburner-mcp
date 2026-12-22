@@ -59,6 +59,8 @@ class Process {
                         this.pending = undefined;
                         resolve();
                     }, ms);
+                    // A script nobody stops mustn't keep the tests running.
+                    timer.unref();
                     this.pending = (reason) => {
                         clearTimeout(timer);
                         reject(reason);
@@ -89,17 +91,34 @@ function syntaxErrorColumn(script: string): number | undefined {
  * Enough of the game to run `run_code`, with `mcp.js` as its first script.
  *
  * @param freeGb - RAM left for `mcp.js` to claim
+ * @param self - The file `mcp.js` runs from
+ * @param args - Its arguments
  * @returns The game, with `ns` as `mcp.js` sees it
  */
-export function fakeGame(freeGb = 100) {
+export function fakeGame(
+    freeGb = 100,
+    self = 'mcp/mcp.js',
+    args: unknown[] = [],
+) {
     const resident = new Process();
     const scripts = new Map<number, Process>();
-    const files = new Map<string, string>();
+    const files = new Map([[self, 'our own code']]);
+    const started: unknown[][] = [];
+    /** Can change, like when the player kills something. */
+    const free = { gb: freeGb };
     const claims: number[] = [];
     let ram = 2.1;
 
     const ns = {
-        ...resident.base([]),
+        ...resident.base(args),
+        getScriptName: () => {
+            resident.enter();
+            return self;
+        },
+        read: (file: string) => {
+            resident.enter();
+            return files.get(file) ?? '';
+        },
         getPlayer: () => {
             resident.enter();
             return { skills: {}, money: 1 };
@@ -107,7 +126,7 @@ export function fakeGame(freeGb = 100) {
         ramOverride: (wanted = 0) => {
             resident.enter();
             if (wanted > 0) claims.push(wanted);
-            if (wanted >= 2.1 && wanted - ram <= freeGb) ram = wanted;
+            if (wanted >= 2.1 && wanted - ram <= free.gb) ram = wanted;
             return ram;
         },
         write: (file: string, text: string) => {
@@ -132,6 +151,7 @@ export function fakeGame(freeGb = 100) {
             const pid = scripts.size + 1;
             const script = new Process();
             scripts.set(pid, script);
+            started.push([file, ...args]);
             const end = () => script.die();
             // Named like the game names it, so that stacks look the same.
             const named = `${text}\n//# sourceURL=home/${file}`;
@@ -148,5 +168,13 @@ export function fakeGame(freeGb = 100) {
             return true;
         },
     };
-    return { ns: ns as unknown as NS, resident, scripts, claims };
+    return {
+        ns: ns as unknown as NS,
+        resident,
+        scripts,
+        claims,
+        files,
+        started,
+        free,
+    };
 }

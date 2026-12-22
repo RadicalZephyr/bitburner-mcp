@@ -62,22 +62,19 @@ Read from `bitburner-src` at `v3.0.1`; file paths are in `CLAUDE.md`.
 
 ## Building
 
-`ingame/` needs Node 22, pinned in `ingame/mise.toml`:
+With [mise](https://mise.jdx.dev), once `npm install` has run in `ingame/`:
 
 ```bash
-cd ingame && npm install && npm run build
+mise run build
 ```
 
-Output is `ingame/dist/mcp/mcp.js`. `npm run typecheck` runs tsc against the
-copied `NetscriptDefinitions.d.ts`, and `npm test` runs the tests.
+That builds the game script and then the MCP server, which has the script
+built in. By hand it's `npm run build` in `ingame/` (Node 22, pinned in
+`ingame/mise.toml`), then `cargo build --release` in `mcp-server/`, in
+that order.
 
-`mcp-server/` is plain cargo:
-
-```bash
-cd mcp-server && cargo build --release
-```
-
-`cargo test` runs the tests. They need no game.
+`npm test` and `npm run typecheck` in `ingame/` check the game half, and
+`cargo test` in `mcp-server/` the other. Neither needs a game.
 
 ## Running
 
@@ -95,8 +92,16 @@ cd mcp-server && cargo build --release
 3. `run mcp/mcp.js` in the game terminal. It connects, and reconnects every
    5s if the MCP server goes away. Kill the script to stop.
 
-After rebuilding the MCP server, `bitburner-mcp restart` puts the new build
-behind every open session. The game reconnects within 5 seconds.
+You only load `mcp.js` by hand once. When the MCP server has a different
+version, it sends the game its own copy, and `mcp.js` replaces its file
+and starts the new version. This happens in every tier, including the
+analyst's: that one file is the only thing it ever changes. It needs up to
+3.6GB of free RAM for a moment, and if there isn't enough, tool calls say
+so until there is.
+
+So after changing something, `mise run deploy` is all it takes: it builds
+both halves and restarts the daemon behind every open session, and the
+game updates itself.
 
 To smoke test the MCP server without a client, run it in a terminal and
 type `{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers

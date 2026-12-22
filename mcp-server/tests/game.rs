@@ -5,12 +5,14 @@ mod common;
 
 use std::time::Duration;
 
-use bitburner_mcp::DaemonOptions;
+use bitburner_mcp::{DaemonOptions, GameScript};
 use serde_json::{Value, json};
+use tokio::time::sleep;
 use tokio_tungstenite::tungstenite::Error;
 
 use common::{
-    Client, Daemon, FakeGame, STEAM, VERSION, assert_works, error_text, options, result_value,
+    Client, Daemon, FakeGame, SCRIPT, STEAM, VERSION, assert_works, error_text, options,
+    result_value,
 };
 
 async fn start_with(options: DaemonOptions) -> (Daemon, Client) {
@@ -65,18 +67,45 @@ async fn an_error_from_the_game_is_a_tool_error() {
 }
 
 #[tokio::test]
-async fn a_game_of_another_version_is_told_to_update() {
+async fn a_call_waits_for_an_update_and_the_new_version_answers_it() {
     let (daemon, mut client) = start().await;
-
-    let mut game = FakeGame::hello(daemon.addr, "0.0.0-old").await;
-
+    let mut old = FakeGame::hello(daemon.addr, "0.0.0+old").await;
     assert_eq!(
-        game.receive().await,
-        json!({"type": "outdated", "version": VERSION})
+        old.receive().await,
+        json!({"type": "outdated", "version": VERSION, "script": SCRIPT})
     );
-    game.hung_up().await;
-    let error = client.call_error().await;
-    assert!(error.contains("different version"), "{error}");
+    client.start_call(1).await;
+    // Long enough for the call to be waiting by the time the new one connects.
+    sleep(Duration::from_millis(100)).await;
+
+    let mut new = FakeGame::connected(daemon.addr).await;
+
+    assert_eq!(old.receive().await, json!({"type": "replaced"}));
+    old.hung_up().await;
+    let id = new.receive_call().await;
+    new.answer(id, json!("new")).await;
+    assert_eq!(result_value(&client.receive().await), "new");
+}
+
+#[tokio::test]
+async fn a_failed_update_says_why_until_it_works() {
+    let (daemon, mut client) = start().await;
+    let mut old = FakeGame::hello(daemon.addr, "0.0.0+old").await;
+    assert_eq!(old.receive().await["type"], "outdated");
+    client.start_call(1).await;
+
+    old.send(json!({"type": "update_failed", "message": "Not enough RAM."}))
+        .await;
+
+    // Both the call that was waiting and the next one.
+    let waiting = error_text(&client.receive().await);
+    assert!(waiting.contains("Not enough RAM."), "{waiting}");
+    let next = client.call_error().await;
+    assert!(next.contains("Not enough RAM."), "{next}");
+
+    let mut new = FakeGame::connected(daemon.addr).await;
+    assert_eq!(old.receive().await["type"], "replaced");
+    assert_works(&mut client, &mut new).await;
 }
 
 #[tokio::test]
@@ -96,7 +125,7 @@ async fn an_outdated_game_does_not_push_out_a_working_one() {
     let (daemon, mut client) = start().await;
     let mut working = FakeGame::connected(daemon.addr).await;
 
-    let mut old = FakeGame::hello(daemon.addr, "0.0.0-old").await;
+    let mut old = FakeGame::hello(daemon.addr, "0.0.0+old").await;
 
     assert_eq!(old.receive().await["type"], "outdated");
     assert_works(&mut client, &mut working).await;
@@ -165,8 +194,15 @@ async fn only_the_games_own_pages_may_connect() {
 
 #[test]
 fn both_halves_have_the_same_version() {
+    let release = env!("CARGO_PKG_VERSION");
     let package: Value =
         serde_json::from_str(include_str!("../../ingame/package.json")).expect("JSON");
+    assert_eq!(package["version"], release);
 
-    assert_eq!(package["version"], VERSION);
+    let script = GameScript::built_in().expect("a version on the first line");
+    assert!(
+        script.version().starts_with(&format!("{release}+")),
+        "{}: is the build in ingame/ stale?",
+        script.version()
+    );
 }

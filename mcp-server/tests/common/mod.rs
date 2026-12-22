@@ -7,7 +7,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use bitburner_mcp::{DaemonOptions, Tier};
+use bitburner_mcp::{DaemonOptions, GameScript, Tier};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{
@@ -21,7 +21,9 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The script these daemons want the game to run.
+pub const SCRIPT: &str = "// bitburner-mcp 9.9.9+test\nexport function main() {}\n";
+pub const VERSION: &str = "9.9.9+test";
 pub const STEAM: &str = "file://";
 
 /// Long enough for a slow machine, short enough that a hang fails the test.
@@ -30,6 +32,7 @@ pub const PATIENCE: Duration = Duration::from_secs(5);
 /// No waiting for the game, and no exiting under a slow test.
 pub fn options() -> DaemonOptions {
     DaemonOptions {
+        script: GameScript::new(SCRIPT).expect("a version"),
         call_timeout: PATIENCE,
         game_grace: Duration::ZERO,
         idle_exit: Duration::from_secs(60),

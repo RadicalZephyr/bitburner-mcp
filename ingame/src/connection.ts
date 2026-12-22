@@ -5,10 +5,23 @@
 export type Tool = (args: Record<string, unknown>) => unknown;
 
 /**
- * Why a connection is over. Only `closed` is worth reconnecting after: the
- * MCP server turned us away for good in the other two.
+ * Why a connection is over. After `closed` we reconnect. After `replaced` we
+ * stop, because another copy of us has taken over.
  */
-export type Ending = 'closed' | 'outdated' | 'replaced';
+export type Ending = 'closed' | 'replaced';
+
+/**
+ * Replaces us with another version.
+ *
+ * @param update - The version to become, and its code
+ * @param ended - Resolves when the connection does; `replaced` means it worked
+ * @param failed - Tells the MCP server what's wrong, as often as it takes
+ */
+export type Updater = (
+    update: { version: string; script: string },
+    ended: Promise<Ending>,
+    failed: (message: string) => void,
+) => Promise<void>;
 
 /** The parts of `WebSocket` we use. */
 export type Socket = Pick<
@@ -20,13 +33,18 @@ export interface Options {
     /** Our version. The MCP server's has to be the same. */
     version: string;
     tools: Record<string, Tool>;
+    update: Updater;
     log: (text: string) => void;
 }
 
-/** The frames are defined in `mcp-server/src/protocol.rs`. */
+/**
+ * The frames are defined in `mcp-server/src/protocol.rs`. `hello`, `outdated`,
+ * `update_failed` and `replaced` can never change, or versions that differ
+ * couldn't update each other.
+ */
 type ToGame =
     | { type: 'welcome' }
-    | { type: 'outdated'; version: string }
+    | { type: 'outdated'; version: string; script: string }
     | { type: 'replaced' }
     | {
           type: 'call';
@@ -37,6 +55,7 @@ type ToGame =
 
 type FromGame =
     | { type: 'hello'; version: string }
+    | { type: 'update_failed'; message: string }
     | { type: 'result'; id: number; value: unknown }
     | { type: 'error'; id: number; code: ErrorCode; message: string };
 
@@ -50,7 +69,7 @@ type ErrorCode = 'unknown_tool' | 'failed';
  * @returns Why it's over
  */
 export function converse(socket: Socket, options: Options): Promise<Ending> {
-    const { version, tools, log } = options;
+    const { version, tools, update, log } = options;
     let ending: Ending = 'closed';
 
     const send = (frame: FromGame) => socket.send(JSON.stringify(frame));
@@ -76,7 +95,7 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
         }
     }
 
-    return new Promise((resolve) => {
+    const ended = new Promise<Ending>((resolve) => {
         socket.onopen = () => send({ type: 'hello', version });
         socket.onclose = () => {
             resolve(ending);
@@ -88,8 +107,15 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
                     log('SUCCESS: connected');
                     break;
                 case 'outdated':
+                    log(`INFO: updating from ${version} to ${frame.version}`);
+                    // Its `ns` calls only throw once we're dead.
+                    update(frame, ended, (message) => {
+                        log(`ERROR: update failed: ${message}`);
+                        send({ type: 'update_failed', message });
+                    }).catch(() => socket.close());
+                    break;
                 case 'replaced':
-                    ending = frame.type;
+                    ending = 'replaced';
                     socket.close();
                     break;
                 case 'call': {
@@ -102,6 +128,7 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
             }
         };
     });
+    return ended;
 }
 
 function parse(text: string): ToGame | undefined {

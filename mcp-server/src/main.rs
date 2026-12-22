@@ -8,20 +8,13 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use bitburner_mcp::{DaemonOptions, Tier};
+use bitburner_mcp::{DaemonOptions, GameScript, Tier};
 use tokio::net::TcpListener;
 
 /// The one port we use: the game and the shims both dial it. Override with
 /// `BITBURNER_MCP_BIND`. The Remote File API convention is 12525; this is the
 /// next port up.
 const DEFAULT_BIND: &str = "127.0.0.1:12526";
-
-const OPTIONS: DaemonOptions = DaemonOptions {
-    call_timeout: Duration::from_secs(30),
-    // `mcp.js` tries to reconnect every 5 seconds.
-    game_grace: Duration::from_secs(6),
-    idle_exit: Duration::from_secs(60),
-};
 
 #[tokio::main]
 async fn main() {
@@ -75,7 +68,14 @@ async fn daemon(bind: &str) -> Result<()> {
         .init();
     std::panic::set_hook(Box::new(|panic| tracing::error!("{panic}")));
     tracing::info!(pid = std::process::id(), %bind, "daemon started");
-    bitburner_mcp::daemon(listener, OPTIONS).await
+    let options = DaemonOptions {
+        script: GameScript::built_in()?,
+        call_timeout: Duration::from_secs(30),
+        // `mcp.js` tries to reconnect every 5 seconds.
+        game_grace: Duration::from_secs(6),
+        idle_exit: Duration::from_secs(60),
+    };
+    bitburner_mcp::daemon(listener, options).await
 }
 
 fn log_path() -> PathBuf {

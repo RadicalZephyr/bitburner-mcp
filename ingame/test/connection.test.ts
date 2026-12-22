@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
 import { converse } from '../src/connection.ts';
-import type { Socket, Tool } from '../src/connection.ts';
+import type { Ending, Socket, Tool, Updater } from '../src/connection.ts';
 
 /** The MCP server's end of a socket. */
 class FakeSocket implements Socket {
@@ -40,11 +40,14 @@ class FakeSocket implements Socket {
     }
 }
 
-function start(tools: Record<string, Tool> = {}) {
+function start(
+    tools: Record<string, Tool> = {},
+    update: Updater = async () => {},
+) {
     const socket = new FakeSocket();
     const logs: string[] = [];
     const log = (text: string) => void logs.push(text);
-    const ending = converse(socket, { version: '1.2.3', tools, log });
+    const ending = converse(socket, { version: '1.2.3', tools, update, log });
     socket.open();
     socket.receive({ type: 'welcome' });
     const hello = socket.sent.shift();
@@ -132,10 +135,6 @@ test('says why it ended', async () => {
     closed.socket.close();
     assert.equal(await closed.ending, 'closed');
 
-    const outdated = start();
-    outdated.socket.receive({ type: 'outdated', version: '2.0.0' });
-    assert.equal(await outdated.ending, 'outdated');
-
     const replaced = start();
     replaced.socket.receive({ type: 'replaced' });
     assert.equal(await replaced.ending, 'replaced');
@@ -152,4 +151,25 @@ test('ignores frames it cannot read', async () => {
 
     assert.deepEqual(socket.sent, [{ type: 'result', id: 1, value: 'ok' }]);
     assert.equal(logs.filter((line) => line.startsWith('WARN')).length, 3);
+});
+
+test('updates while staying connected, and says what goes wrong', async () => {
+    let result: Ending | undefined;
+    const { socket } = start({}, async (update, ended, failed) => {
+        assert.equal(update.version, '2.0.0');
+        assert.equal(update.script, 'new code');
+        failed('no RAM');
+        result = await ended;
+    });
+
+    socket.receive({ type: 'outdated', version: '2.0.0', script: 'new code' });
+    await settle();
+    assert.deepEqual(socket.sent, [
+        { type: 'update_failed', message: 'no RAM' },
+    ]);
+    assert.equal(socket.closed, false);
+
+    socket.receive({ type: 'replaced' });
+    await settle();
+    assert.equal(result, 'replaced');
 });

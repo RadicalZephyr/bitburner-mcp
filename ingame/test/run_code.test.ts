@@ -2,13 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createQueue } from '../src/queue.ts';
+import { createScripts } from '../src/scripts.ts';
 import { gameTools } from '../src/tools/index.ts';
 import { createRunCode } from '../src/tools/run_code.ts';
 import { fakeGame } from './fake_game.ts';
 
 /** The tool in a fake game, with a time limit short enough to hit. */
 function start(game = fakeGame()) {
-    const tool = createRunCode(game.ns, createQueue(), 200);
+    const tool = createRunCode(
+        game.ns,
+        createQueue(),
+        createScripts(game.ns),
+        200,
+    );
     return { game, run: (code: string) => tool({ code }) };
 }
 
@@ -104,7 +110,7 @@ test('stops code that takes too long', async () => {
 
 test('other tools work while code is running', async () => {
     const game = fakeGame();
-    const tools = gameTools(game.ns, createQueue());
+    const tools = gameTools(game.ns, createQueue(), createScripts(game.ns));
     let finished = false;
 
     const running = Promise.resolve(

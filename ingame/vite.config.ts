@@ -1,8 +1,22 @@
 import { defineConfig } from 'vite';
+import packageJson from './package.json' with { type: 'json' };
+import { stamp } from './build/stamp.ts';
 
 // One Netscript script in, one file out. Nothing is transpiled: Bitburner
 // 3.x ships Electron 41 (Chromium 146), which runs everything tsc emits.
 export default defineConfig({
+    plugins: [
+        {
+            name: 'stamp',
+            generateBundle(_options, bundle) {
+                for (const file of Object.values(bundle)) {
+                    if (file.type === 'chunk') {
+                        file.code = stamp(file.code, packageJson.version);
+                    }
+                }
+            },
+        },
+    ],
     build: {
         target: 'esnext',
         lib: {

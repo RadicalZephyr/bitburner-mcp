@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { NS } from '@ns';
 import { createQueue } from '../src/queue.ts';
+import { createScripts } from '../src/scripts.ts';
 import { gameTools } from '../src/tools/index.ts';
 import { player } from '../src/tools/player.ts';
 
@@ -35,15 +36,14 @@ function nsWithIntelligence(intelligence: number): NS {
 }
 
 test('the game has exactly the tools in the catalog', () => {
+    const ns = { atExit() {} } as unknown as NS;
     const file = new URL('../../tools.json', import.meta.url);
     const catalog = JSON.parse(readFileSync(file, 'utf8')) as {
         name: string;
     }[];
 
     assert.deepEqual(
-        Object.keys(
-            gameTools({ atExit() {} } as unknown as NS, createQueue()),
-        ).sort(),
+        Object.keys(gameTools(ns, createQueue(), createScripts(ns))).sort(),
         catalog.map((tool) => tool.name).sort(),
     );
 });

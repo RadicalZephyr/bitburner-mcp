@@ -123,9 +123,16 @@ session restarted.
 A tool goes in `tools.json` with the lowest tier that should have it. The analyst
 tier never changes the game.
 
-The two halves check that their versions are equal when the game connects, so
-change the version in `mcp-server/Cargo.toml` and `ingame/package.json`
-together. A test fails if they differ.
+The game updates itself to the script the MCP server was built with, so build
+`ingame/` before `mcp-server/`. `mise run build` does both, and `mise run deploy`
+also restarts the daemon.
+
+Never change the shape of `hello`, `outdated`, `update_failed` or `replaced` in
+`mcp-server/src/protocol.rs`. Any two versions use them to update each other,
+and a game that's already out there can't learn new ones.
+
+For a release, change the version in `mcp-server/Cargo.toml` and
+`ingame/package.json` together. A test fails if they differ.
 
 ## Writing in-game code
 

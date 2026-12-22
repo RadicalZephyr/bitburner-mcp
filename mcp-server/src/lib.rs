@@ -14,8 +14,10 @@ mod game;
 mod game_link;
 mod mcp;
 mod protocol;
+mod script;
 mod shim;
 
 pub use crate::catalog::Tier;
 pub use crate::daemon::{DaemonOptions, daemon};
+pub use crate::script::GameScript;
 pub use crate::shim::{shim, stop};

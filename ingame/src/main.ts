@@ -1,8 +1,10 @@
 import type { NS } from '@ns';
-import { version } from '../package.json';
 import { converse } from './connection.ts';
 import { createQueue } from './queue.ts';
+import { createScripts } from './scripts.ts';
 import { gameTools } from './tools/index.ts';
+import { createUpdater } from './updater.ts';
+import { VERSION } from './version.ts';
 
 /**
  * Where the host-side MCP server listens. Override with the first script
@@ -13,19 +15,14 @@ const DEFAULT_URL = 'ws://localhost:12526';
 /** Pause between reconnect attempts. */
 const RECONNECT_MS = 5_000;
 
-const GOODBYES = {
-    outdated:
-        'ERROR: mcp/mcp.js is a different version from the MCP server. Update it and run it again.',
-    replaced:
-        'WARN: another mcp/mcp.js connected to the MCP server, so this one is stopping.',
-};
-
 export async function main(ns: NS): Promise<void> {
     ns.disableLog('asleep');
     const url = String(ns.args[0] ?? DEFAULT_URL);
     // Every `ns` call from here on goes through the queue, except `asleep`.
     const queue = createQueue();
-    const tools = gameTools(ns, queue);
+    const scripts = createScripts(ns);
+    const tools = gameTools(ns, queue, scripts);
+    const update = createUpdater(ns, queue, scripts);
     const log = (text: string) => {
         // Printing only fails when we've been killed, and `asleep` below
         // notices that too.
@@ -35,14 +32,23 @@ export async function main(ns: NS): Promise<void> {
     let socket: WebSocket | undefined;
     ns.atExit(() => socket?.close());
 
-    // Reconnect until the MCP server turns us away. Killing the script stops
+    // Reconnect until another copy of us takes over. Killing the script stops
     // it too: atExit closes the socket, and `asleep` throws ScriptDeath.
     for (;;) {
         log(`INFO: connecting to ${url}`);
         socket = new WebSocket(url);
-        const ending = await converse(socket, { version, tools, log });
-        if (ending !== 'closed') {
-            await queue(() => ns.tprint(GOODBYES[ending]));
+        const ending = await converse(socket, {
+            version: VERSION,
+            tools,
+            update,
+            log,
+        });
+        if (ending === 'replaced') {
+            await queue(() =>
+                ns.tprint(
+                    `INFO: version ${VERSION} is stopping, because another copy connected to the MCP server.`,
+                ),
+            );
             return;
         }
         log(`WARN: disconnected, retrying in ${RECONNECT_MS / 1000}s`);

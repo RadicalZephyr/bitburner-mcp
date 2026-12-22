@@ -18,6 +18,7 @@ use tokio_tungstenite::tungstenite::http::StatusCode;
 
 use crate::catalog::Tier;
 use crate::game::Game;
+use crate::script::GameScript;
 use crate::{game_link, mcp};
 
 /// Where shims connect, with `?tier=` and the tier. The game connects at `/`.
@@ -36,6 +37,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) type Socket = WebSocketStream<TcpStream>;
 
 pub struct DaemonOptions {
+    /// What the game should be running.
+    pub script: GameScript,
     /// How long a call may take before we stop waiting for it.
     pub call_timeout: Duration,
     /// How long after starting to wait for the game before saying it isn't
@@ -57,6 +60,7 @@ enum Peer {
 #[derive(Clone)]
 struct Shared {
     game: Game,
+    script: GameScript,
     clients: Arc<watch::Sender<usize>>,
     stop: Arc<Notify>,
 }
@@ -67,6 +71,7 @@ pub async fn daemon(listener: TcpListener, options: DaemonOptions) -> Result<()>
     let (clients, clients_seen) = watch::channel(0);
     let shared = Shared {
         game: Game::new(options.call_timeout, options.game_grace),
+        script: options.script,
         clients: Arc::new(clients),
         stop: Arc::new(Notify::new()),
     };
@@ -113,7 +118,7 @@ async fn connection(stream: TcpStream, shared: Shared) -> Result<()> {
         .await
         .context("no websocket handshake in time")??;
     match peer {
-        Peer::Game => game_link::run(socket, &shared.game).await,
+        Peer::Game => game_link::run(socket, &shared.game, &shared.script).await,
         Peer::Client(tier) => {
             let _connected = ClientCount::add(shared.clients);
             tracing::info!(%tier, "client connected");

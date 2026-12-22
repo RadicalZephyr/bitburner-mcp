@@ -1,0 +1,13 @@
+# The two halves have a build order: the MCP server has the game script built in.
+
+[tasks.build]
+description = "Build the game script, then the MCP server with it"
+run = [
+    "cd ingame && mise exec -- npm run build",
+    "cd mcp-server && cargo build --release",
+]
+
+[tasks.deploy]
+description = "Build everything and restart the daemon, which updates the game"
+depends = ["build"]
+run = "mcp-server/target/release/bitburner-mcp restart"

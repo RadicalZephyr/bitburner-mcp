@@ -10,6 +10,11 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::protocol::ToGame;
+use crate::script::GameScript;
+
+/// How long a call waits for an update that's under way. The game gives the new
+/// script 10 seconds to connect.
+const UPDATE_WAIT: Duration = Duration::from_secs(15);
 
 /// What the game made of a call: a value, or an error message for the player.
 pub(crate) type Answer = Result<Value, String>;
@@ -20,22 +25,30 @@ pub(crate) struct Game {
     call_timeout: Duration,
     /// Until then, a call waits for the game instead of failing.
     grace_ends: Instant,
-    /// Notified when a game connects, whatever its version.
+    /// Notified whenever a call that had to wait should look again.
     arrival: Arc<Notify>,
     state: Arc<Mutex<State>>,
 }
 
 struct State {
     status: Status,
+    /// A game that's replacing its script with ours. The status can say there's
+    /// another one that works.
+    updating: Option<Updating>,
     /// Used for call ids and connection ids, so neither is ever reused.
     next_id: u64,
 }
 
 enum Status {
     Disconnected,
-    /// The last game to connect was a different version.
-    Outdated,
     Connected(Connection),
+}
+
+struct Updating {
+    id: u64,
+    to_game: mpsc::UnboundedSender<ToGame>,
+    /// Why it hasn't worked so far.
+    problem: Option<String>,
 }
 
 struct Connection {
@@ -51,7 +64,8 @@ struct Connection {
 #[derive(Debug)]
 pub(crate) enum CallError {
     NotConnected,
-    Outdated,
+    Updating,
+    CannotUpdate(String),
     Dropped { tool: String },
     TimedOut { tool: String, after: Duration },
     Failed(String),
@@ -65,10 +79,15 @@ impl fmt::Display for CallError {
                  in its terminal. Only they can do that, so don't troubleshoot or retry: tell \
                  them, and wait until they say it's running.",
             ),
-            Self::Outdated => f.write_str(
-                "The `mcp/mcp.js` in the game is a different version from this MCP server. \
-                 Ask the player to update it and run it again. Only they can do that, so don't \
-                 troubleshoot or retry: tell them, and wait until they say it's done.",
+            Self::Updating => f.write_str(
+                "The `mcp/mcp.js` in the game is still replacing itself with a new version. Tell \
+                 the player, and don't retry until they ask.",
+            ),
+            Self::CannotUpdate(problem) => write!(
+                f,
+                "The `mcp/mcp.js` in the game is an old version, and it couldn't replace itself \
+                 with the new one. {problem} Only the player can fix this, so don't troubleshoot \
+                 or retry: tell them, and wait until they say it's done."
             ),
             Self::Dropped { tool } => write!(
                 f,
@@ -97,6 +116,7 @@ impl Game {
             arrival: Arc::new(Notify::new()),
             state: Arc::new(Mutex::new(State {
                 status: Status::Disconnected,
+                updating: None,
                 next_id: 1,
             })),
         }
@@ -123,12 +143,14 @@ impl Game {
         }
     }
 
-    /// Start a call, waiting for a game first if the grace period isn't over.
+    /// Start a call, waiting for a game first if there's likely to be one soon:
+    /// we've only just started, or one is updating itself.
     async fn start_call_in_grace(
         &self,
         tool: &str,
         args: Value,
     ) -> Result<(u64, oneshot::Receiver<Answer>), CallError> {
+        let update_ends = Instant::now() + UPDATE_WAIT;
         loop {
             // Listen before looking, or a game could arrive in between.
             let mut arrival = std::pin::pin!(self.arrival.notified());
@@ -136,6 +158,9 @@ impl Game {
             match self.start_call(tool, args.clone()) {
                 Err(CallError::NotConnected) if Instant::now() < self.grace_ends => {
                     let _ = timeout_at(self.grace_ends, arrival).await;
+                }
+                Err(CallError::Updating) if Instant::now() < update_ends => {
+                    let _ = timeout_at(update_ends, arrival).await;
                 }
                 started => return started,
             }
@@ -151,8 +176,16 @@ impl Game {
         let id = state.take_id();
         let connection = match &mut state.status {
             Status::Connected(connection) => connection,
-            Status::Disconnected => return Err(CallError::NotConnected),
-            Status::Outdated => return Err(CallError::Outdated),
+            Status::Disconnected => {
+                return Err(match &state.updating {
+                    None => CallError::NotConnected,
+                    Some(Updating { problem: None, .. }) => CallError::Updating,
+                    Some(Updating {
+                        problem: Some(problem),
+                        ..
+                    }) => CallError::CannotUpdate(problem.clone()),
+                });
+            }
         };
         let (tx, rx) = oneshot::channel();
         connection.pending.insert(id, tx);
@@ -183,6 +216,10 @@ impl Game {
         {
             let _ = old.to_game.send(ToGame::Replaced);
         }
+        // This is how a game that's updating finds out that it worked.
+        if let Some(old) = state.updating.take() {
+            let _ = old.to_game.send(ToGame::Replaced);
+        }
         self.arrival.notify_waiters();
         (id, frames)
     }
@@ -193,6 +230,10 @@ impl Game {
         if matches!(&state.status, Status::Connected(c) if c.id == connection_id) {
             state.status = Status::Disconnected;
         }
+        if matches!(&state.updating, Some(u) if u.id == connection_id) {
+            state.updating = None;
+        }
+        self.arrival.notify_waiters();
     }
 
     /// Hand an answer to whoever is waiting for it. Late answers, and answers
@@ -209,12 +250,34 @@ impl Game {
         }
     }
 
-    /// Note that a game of another version tried to connect. A working game
-    /// stays connected.
-    pub(crate) fn saw_outdated(&self) {
+    /// Have a game of another version replace itself with `script`. Returns its
+    /// connection id and the frames to send it, starting with `outdated`. A
+    /// working game stays connected until the new script takes over.
+    pub(crate) fn update(&self, script: &GameScript) -> (u64, mpsc::UnboundedReceiver<ToGame>) {
+        let (to_game, frames) = mpsc::unbounded_channel();
+        let _ = to_game.send(ToGame::Outdated {
+            version: script.version().to_owned(),
+            script: script.source().to_owned(),
+        });
         let mut state = self.lock();
-        if !matches!(state.status, Status::Connected(_)) {
-            state.status = Status::Outdated;
+        let id = state.take_id();
+        let updating = Updating {
+            id,
+            to_game,
+            problem: None,
+        };
+        if let Some(old) = state.updating.replace(updating) {
+            let _ = old.to_game.send(ToGame::Replaced);
+        }
+        self.arrival.notify_waiters();
+        (id, frames)
+    }
+
+    pub(crate) fn update_failed(&self, connection_id: u64, problem: String) {
+        if let Some(updating) = &mut self.lock().updating
+            && updating.id == connection_id
+        {
+            updating.problem = Some(problem);
         }
         self.arrival.notify_waiters();
     }

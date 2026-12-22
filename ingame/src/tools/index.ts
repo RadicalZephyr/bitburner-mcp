@@ -1,6 +1,7 @@
 import type { NS } from '@ns';
 import type { Tool } from '../connection.ts';
 import type { Queue } from '../queue.ts';
+import type { Scripts } from '../scripts.ts';
 import { player } from './player.ts';
 import { createRunCode } from './run_code.ts';
 
@@ -11,11 +12,16 @@ import { createRunCode } from './run_code.ts';
  *
  * @param ns - Netscript API
  * @param queue - The one queue for `ns` calls
+ * @param scripts - Starts and kills scripts
  * @returns The tools by name
  */
-export function gameTools(ns: NS, queue: Queue): Record<string, Tool> {
+export function gameTools(
+    ns: NS,
+    queue: Queue,
+    scripts: Scripts,
+): Record<string, Tool> {
     return {
         player: () => queue(() => player(ns)),
-        run_code: createRunCode(ns, queue),
+        run_code: createRunCode(ns, queue, scripts),
     };
 }

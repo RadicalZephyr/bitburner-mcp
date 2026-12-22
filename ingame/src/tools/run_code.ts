@@ -1,5 +1,7 @@
 import type { NS } from '@ns';
 import type { Queue } from '../queue.ts';
+import type { Scripts } from '../scripts.ts';
+import { within } from '../within.ts';
 
 /** Where the code goes. Every run overwrites it. */
 export const SCRIPT = 'mcp/run_code.js';
@@ -9,9 +11,6 @@ const LIMIT_MS = 25_000;
 
 /** How long a killed script gets to tell us what it printed. */
 const LAST_WORDS_MS = 1_000;
-
-/** What `ns.run` (1GB) and `ns.kill` (0.5GB) add to our RAM. */
-const EXTRA_GB = 1.5;
 
 /**
  * Scripts share the page's globals. This one maps a run's id to the function
@@ -36,38 +35,31 @@ type Waiting = Map<string, (outcome: Outcome) => void>;
  *
  * @param ns - Netscript API
  * @param queue - The queue for our own `ns` calls; not held while code runs
+ * @param scripts - Starts and kills scripts
  * @param limitMs - How long code may take
  * @returns The tool
  */
-export function createRunCode(ns: NS, queue: Queue, limitMs = LIMIT_MS) {
+export function createRunCode(
+    ns: NS,
+    queue: Queue,
+    scripts: Scripts,
+    limitMs = LIMIT_MS,
+) {
     const page = globalThis as unknown as Record<string, Waiting | undefined>;
     const waiting = (page[WAITING] ??= new Map());
     const running = new Set<number>();
-    let claimed = false;
 
     ns.atExit(() => {
-        for (const pid of running) unlisted(ns, 'kill')(pid);
+        for (const pid of running) scripts.stop(pid);
     }, 'run_code');
 
-    /** Pay for `run` and `kill` the first time they're needed. */
-    function claimRam() {
-        if (claimed) return;
-        const wanted = ns.ramOverride() + EXTRA_GB;
-        // The game rounds to hundredths, and changes nothing if it can't fit.
-        if (ns.ramOverride(wanted) < wanted - 0.005) {
-            throw new Error(
-                `There isn't enough free RAM to run code: mcp/mcp.js needs ${EXTRA_GB}GB more for itself first.`,
-            );
-        }
-        claimed = true;
-    }
-
     function start(id: string, code: string): number {
-        claimRam();
         ns.write(SCRIPT, wrap(code), 'w');
-        const pid = unlisted(ns, 'run')(SCRIPT, { temporary: true }, id);
-        if (pid === 0) {
-            const reason = ns.getScriptLogs().at(-1) ?? 'no reason given';
+        let pid: number;
+        try {
+            pid = scripts.start(SCRIPT, [id], true);
+        } catch (thrown) {
+            const reason = (thrown as Error).message;
             throw new Error(`The code didn't start. ${withoutWrapper(reason)}`);
         }
         running.add(pid);
@@ -86,7 +78,7 @@ export function createRunCode(ns: NS, queue: Queue, limitMs = LIMIT_MS) {
             let ended = await within(limitMs, outcome);
             const late = ended === undefined;
             if (late) {
-                await queue(() => unlisted(ns, 'kill')(started));
+                await queue(() => scripts.stop(started));
                 ended = await within(LAST_WORDS_MS, outcome);
             }
             return report(ended ?? { died: true, logs: [] }, late, limitMs);
@@ -111,28 +103,6 @@ function report(outcome: Outcome, late: boolean, limitMs: number) {
     const printed =
         logs.length > 0 ? `\n\nIt had printed:\n${logs.join('\n')}` : '';
     throw new Error(reason + printed);
-}
-
-/** What the promise resolves to, or nothing if it takes too long. */
-async function within<T>(ms: number, promise: Promise<T>) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<undefined>((resolve) => {
-        timer = setTimeout(resolve, ms, undefined);
-    });
-    try {
-        return await Promise.race([promise, late]);
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
-/**
- * An `ns` function that the game doesn't charge for up front. It charges by
- * name, and doesn't look inside strings. We still pay when we call it, which
- * is what `claimRam` is for.
- */
-function unlisted<Name extends keyof NS>(ns: NS, name: Name): NS[Name] {
-    return ns[name];
 }
 
 /**

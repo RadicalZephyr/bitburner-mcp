@@ -2,8 +2,10 @@
 //! websocket text frame.
 //!
 //! The game opens with `hello`. The versions have to be equal, because the
-//! two halves ship together. `hello` and `outdated` can never change shape:
-//! they're how two versions that disagree about everything else find out.
+//! two halves ship together. If they aren't, the game gets the right script in
+//! `outdated` and replaces itself. So `hello`, `outdated`, `update_failed` and
+//! `replaced` can never change: any version has to understand them from any
+//! other.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,17 +26,23 @@ pub(crate) enum FromGame {
         code: String,
         message: String,
     },
+    /// The game couldn't switch to the script in `outdated`. It may say this
+    /// more than once, because it can keep trying.
+    UpdateFailed {
+        message: String,
+    },
 }
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum ToGame {
     Welcome,
-    /// The game script is a different version from ours, which is `version`.
+    /// The game script should be this one instead.
     Outdated {
-        version: &'static str,
+        version: String,
+        script: String,
     },
-    /// A newer game took over. Don't reconnect.
+    /// Another game script took over, maybe the one from `outdated`. Stop.
     Replaced,
     Call {
         id: u64,
