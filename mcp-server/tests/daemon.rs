@@ -6,18 +6,20 @@ mod common;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use bitburner_mcp::{DaemonOptions, Session};
+use futures_util::SinkExt;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::time::{sleep, timeout};
 use tokio_tungstenite::connect_async;
-use tokio_tungstenite::tungstenite::Error;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::{Error, Message};
 
 use common::{Client, Daemon, FakeGame, PATIENCE, assert_works, error_text, meta, options};
 
@@ -81,6 +83,108 @@ async fn a_client_carries_on_after_a_restart() {
 
     let mut game = FakeGame::connected(daemon.addr).await;
     assert_works(&mut client, &mut game).await;
+}
+
+/// A client whose shim starts a daemon of our own version if it needs one, and
+/// how often it did.
+fn upgrading(addr: SocketAddr) -> (Client, Arc<AtomicUsize>) {
+    let started = Arc::new(AtomicUsize::new(0));
+    let count = started.clone();
+    let client = Client::spawn_with(addr, Session::default(), move || {
+        count.fetch_add(1, Ordering::Relaxed);
+        tokio::spawn(async move {
+            let listener = TcpListener::bind(addr).await?;
+            bitburner_mcp::daemon(listener, options()).await
+        });
+        Ok(())
+    });
+    (client, started)
+}
+
+fn version(version: Option<&'static str>) -> DaemonOptions {
+    DaemonOptions {
+        version,
+        ..options()
+    }
+}
+
+#[tokio::test]
+async fn a_newer_shim_replaces_an_older_daemon() {
+    // 0.1.0-rc.1 doesn't say what it is.
+    for old in [None, Some("0.1.0-rc.1"), Some("0.0.9"), Some("nonsense")] {
+        let mut daemon = Daemon::start(version(old)).await;
+        let (mut client, started) = upgrading(daemon.addr);
+
+        client.call_error().await;
+
+        assert_eq!(started.load(Ordering::Relaxed), 1, "{old:?}");
+        timeout(PATIENCE, &mut daemon.task)
+            .await
+            .expect("the old one should be gone")
+            .expect("no panic")
+            .expect("no error");
+    }
+}
+
+#[tokio::test]
+async fn a_shim_leaves_its_own_version_and_newer_ones_alone() {
+    for other in [env!("CARGO_PKG_VERSION"), "99.0.0"] {
+        let daemon = Daemon::start(version(Some(other))).await;
+        let (mut client, started) = upgrading(daemon.addr);
+
+        client.call_error().await;
+
+        assert_eq!(started.load(Ordering::Relaxed), 0, "{other}");
+        assert!(!daemon.task.is_finished(), "{other}");
+    }
+}
+
+#[tokio::test]
+async fn a_newer_shim_does_not_cut_off_a_slow_call() {
+    let daemon = Daemon::start(version(None)).await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    // Not through a shim, which would replace the daemon.
+    let (mut waiting, _) = connect_async(format!("ws://{}/client", daemon.addr))
+        .await
+        .expect("should connect");
+    let watch = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "watch", "arguments": {}, "_meta": meta()},
+    });
+    waiting
+        .send(Message::text(watch.to_string()))
+        .await
+        .expect("should send");
+    assert_eq!(game.receive().await["tool"], "watch");
+
+    let (mut client, started) = upgrading(daemon.addr);
+
+    assert_works(&mut client, &mut game).await;
+    assert_eq!(started.load(Ordering::Relaxed), 0);
+}
+
+/// A shim can notice both at once, and mustn't lose the call.
+#[tokio::test]
+async fn a_call_right_after_a_restart_gets_through() {
+    let patient = || DaemonOptions {
+        game_grace: PATIENCE,
+        ..options()
+    };
+    let mut daemon = Daemon::start(patient()).await;
+    let mut client = Client::spawn(daemon.addr);
+    let mut game = FakeGame::connected(daemon.addr).await;
+    assert_works(&mut client, &mut game).await;
+
+    for _ in 0..20 {
+        daemon = daemon.restart(patient()).await;
+        client.start_call(7).await;
+        game = FakeGame::connected(daemon.addr).await;
+        let id = game.receive_call().await;
+        game.answer(id, json!(1)).await;
+        assert_eq!(client.receive().await["id"], 7);
+    }
 }
 
 #[tokio::test]

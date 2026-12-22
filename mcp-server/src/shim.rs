@@ -4,21 +4,23 @@
 //! and put behaviour in the daemon.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use futures_util::{SinkExt, StreamExt};
+use semver::Version;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, sleep, timeout};
-use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use crate::catalog::Session;
-use crate::daemon::{CLIENT_PATH, FORCE, STOP_PATH};
+use crate::daemon::{CLIENT_PATH, FORCE, STOP_PATH, VERSION_HEADER};
 
 /// How long a daemon gets to come up after we start it.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
@@ -29,6 +31,10 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 /// Pause between attempts to reach a daemon that's starting, and before
 /// looking for a new one, so that a daemon that keeps dying can't make us spin.
 const RETRY: Duration = Duration::from_millis(50);
+
+/// How often we replace an older daemon before we make do with it. Another
+/// session can start one each time.
+const MAX_REPLACED: usize = 3;
 
 const RESTARTED: &str = "The MCP server restarted while this was running, so it may or may not \
                          have finished. Tell the player, and don't run it again unless they ask.";
@@ -70,6 +76,18 @@ where
         let mut daemon = connect(addr, &path, &start_daemon).await?;
         loop {
             tokio::select! {
+                // The daemon first, or a call could go to one that's already gone.
+                biased;
+                message = daemon.next() => match message {
+                    Some(Ok(Message::Text(text))) => {
+                        if let Ok(Envelope { id: Some(id), method: None }) = serde_json::from_str(&text) {
+                            open.remove(&id);
+                        }
+                        write_line(&mut writer, &text).await?;
+                    }
+                    Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                    Some(Ok(_)) => {}
+                },
                 line = from_client.next_line() => {
                     let Some(line) = line.context("reading from the client")? else {
                         let _ = daemon.close(None).await;
@@ -85,16 +103,6 @@ where
                         break;
                     }
                 }
-                message = daemon.next() => match message {
-                    Some(Ok(Message::Text(text))) => {
-                        if let Ok(Envelope { id: Some(id), method: None }) = serde_json::from_str(&text) {
-                            open.remove(&id);
-                        }
-                        write_line(&mut writer, &text).await?;
-                    }
-                    Some(Ok(Message::Close(_)) | Err(_)) | None => break,
-                    Some(Ok(_)) => {}
-                },
             }
         }
         for (id, method) in open.drain() {
@@ -128,31 +136,86 @@ async fn write_line(writer: &mut (impl AsyncWrite + Unpin), line: &str) -> Resul
     writer.flush().await.context("writing to the client")
 }
 
-/// Connect to the daemon, starting one if nothing is listening.
+/// A daemon that answered.
+struct Found {
+    /// Nothing if it's older and doesn't understand what we asked for.
+    socket: Option<Socket>,
+    older: bool,
+}
+
+/// Why `stop` didn't.
+#[derive(Debug)]
+struct Busy;
+
+impl fmt::Display for Busy {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(
+            "a session is in the middle of `watch` or `wait_until`, and this would cut it off. Try \
+             again later, or add --force",
+        )
+    }
+}
+
+impl std::error::Error for Busy {}
+
+/// Connect to the daemon, starting one if nothing is listening. One that's older
+/// than us gets replaced, unless that would cut a session off.
 async fn connect(addr: &str, path: &str, start_daemon: &impl Fn() -> Result<()>) -> Result<Socket> {
-    if let Some(socket) = try_connect(addr, path).await? {
-        return Ok(socket);
-    }
-    start_daemon().context("starting the daemon")?;
-    let deadline = Instant::now() + START_TIMEOUT;
-    while Instant::now() < deadline {
-        sleep(RETRY).await;
-        if let Some(socket) = try_connect(addr, path).await? {
-            return Ok(socket);
+    let mut started = false;
+    let mut replaced = 0;
+    let mut deadline = Instant::now() + START_TIMEOUT;
+    loop {
+        match try_connect(addr, path).await? {
+            Some(Found {
+                socket: Some(socket),
+                older,
+            }) if !older || replaced == MAX_REPLACED => return Ok(socket),
+            Some(Found { socket, .. }) => {
+                ensure!(replaced < MAX_REPLACED, "an older daemon keeps {addr}");
+                match (stop(addr, false).await, socket) {
+                    (Ok(()), _) => {}
+                    // It'll do, and the next session tries again.
+                    (Err(err), Some(socket)) if err.is::<Busy>() => return Ok(socket),
+                    (Err(err), _) => return Err(err.context("replacing an older daemon")),
+                }
+                // At once, because the sessions that just lost it start one too,
+                // and theirs may be the older one again.
+                start_daemon().context("starting the daemon")?;
+                started = true;
+                replaced += 1;
+                deadline = Instant::now() + START_TIMEOUT;
+            }
+            None if !started => {
+                start_daemon().context("starting the daemon")?;
+                started = true;
+            }
+            None => {}
         }
+        ensure!(
+            Instant::now() < deadline,
+            "started a daemon, but it isn't answering on {addr}"
+        );
+        sleep(RETRY).await;
     }
-    bail!("started a daemon, but it isn't answering on {addr}")
 }
 
 /// `None` means that nobody is listening, or that whoever was just went away.
-async fn try_connect(addr: &str, path: &str) -> Result<Option<Socket>> {
+async fn try_connect(addr: &str, path: &str) -> Result<Option<Found>> {
     match timeout(START_TIMEOUT, connect_async(format!("ws://{addr}{path}"))).await {
-        Ok(Ok((socket, _))) => Ok(Some(socket)),
+        Ok(Ok((socket, response))) => Ok(Some(Found {
+            socket: Some(socket),
+            older: is_older(response.headers()),
+        })),
         Ok(Err(Error::Http(response))) if response.status() == StatusCode::CONFLICT => {
-            bail!(
-                "a session is in the middle of `watch` or `wait_until`, and this would cut it off. \
-                 Try again later, or add --force"
-            )
+            Err(Busy.into())
+        }
+        Ok(Err(Error::Http(response)))
+            if response.status() == StatusCode::BAD_REQUEST && is_older(response.headers()) =>
+        {
+            Ok(Some(Found {
+                socket: None,
+                older: true,
+            }))
         }
         Ok(Err(Error::Http(response))) => {
             bail!("{addr} refused us with {}", response.status())
@@ -165,6 +228,16 @@ async fn try_connect(addr: &str, path: &str) -> Result<Option<Socket>> {
     }
 }
 
+/// Whether a daemon that answered with these is older than us. Up to 0.1.0-rc.1
+/// they didn't say.
+fn is_older(headers: &HeaderMap) -> bool {
+    let version = headers
+        .get(VERSION_HEADER)
+        .and_then(|version| Version::parse(version.to_str().ok()?).ok());
+    let ours = Version::parse(env!("CARGO_PKG_VERSION")).expect("cargo checks it");
+    version.is_none_or(|version| version < ours)
+}
+
 /// Ask the daemon at `addr` to exit, and wait until it has. Does nothing if
 /// there isn't one. It refuses while a slow call is running, unless `force`.
 pub async fn stop(addr: &str, force: bool) -> Result<()> {
@@ -173,7 +246,11 @@ pub async fn stop(addr: &str, force: bool) -> Result<()> {
     } else {
         STOP_PATH.to_owned()
     };
-    let Some(mut daemon) = try_connect(addr, &path).await? else {
+    let Some(Found {
+        socket: Some(mut daemon),
+        ..
+    }) = try_connect(addr, &path).await?
+    else {
         return Ok(());
     };
     timeout(STOP_TIMEOUT, async {

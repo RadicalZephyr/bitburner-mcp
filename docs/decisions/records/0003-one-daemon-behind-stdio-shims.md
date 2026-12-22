@@ -47,6 +47,13 @@ through.
 - **A newer shim replaces an older daemon**, never the reverse, or two installed
   versions would keep replacing each other.
 
+  > **2026-12-22 (after the decision):** this was only built for 0.1.0-rc.2.
+  > The daemon says its version in a header of every handshake, and rc.1, which
+  > doesn't, counts as older. If a session is waiting for something in the game,
+  > the newer shim joins the old daemon instead, because replacing it would cut
+  > that off, and the next session tries again. Clients that use the handshake
+  > still lose their shim when the daemon is replaced.
+
 ## Consequences
 
 What this buys:

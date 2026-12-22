@@ -15,7 +15,7 @@ use tokio::time::{sleep, timeout};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
-use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue, StatusCode};
 
 use crate::catalog::Session;
 use crate::game::Game;
@@ -24,6 +24,9 @@ use crate::{game_link, install, mcp};
 
 /// Where shims connect, with their `Session` as the query. The game connects at `/`.
 pub(crate) const CLIENT_PATH: &str = "/client";
+/// Every answer has the daemon's version in this, so that a newer shim knows to
+/// replace it.
+pub(crate) const VERSION_HEADER: &str = "bitburner-mcp-version";
 /// Connecting here stops the daemon.
 pub(crate) const STOP_PATH: &str = "/stop";
 
@@ -38,6 +41,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) type Socket = WebSocketStream<TcpStream>;
 
 pub struct DaemonOptions {
+    /// What to tell shims. Nothing is what 0.1.0-rc.1 says.
+    pub version: Option<&'static str>,
     /// What the game should be running.
     pub script: GameScript,
     /// Where to keep what we have to remember.
@@ -65,6 +70,7 @@ pub(crate) const FORCE: &str = "force";
 /// What every connection's task needs.
 #[derive(Clone)]
 struct Shared {
+    version: Option<&'static str>,
     game: Game,
     script: GameScript,
     folder: PathBuf,
@@ -78,6 +84,7 @@ pub async fn daemon(listener: TcpListener, options: DaemonOptions) -> Result<()>
     let (clients, clients_seen) = watch::channel(0);
     let port = listener.local_addr()?.port();
     let shared = Shared {
+        version: options.version,
         game: Game::new(options.call_timeout, options.game_grace, port),
         script: options.script,
         folder: options.folder,
@@ -133,7 +140,7 @@ async fn connection(stream: TcpStream, shared: Shared) -> Result<()> {
             .context("nobody took the script in time")?;
     }
 
-    let (socket, peer) = timeout(HANDSHAKE_TIMEOUT, handshake(stream, &shared.game))
+    let (socket, peer) = timeout(HANDSHAKE_TIMEOUT, handshake(stream, &shared))
         .await
         .context("no websocket handshake in time")??;
     match peer {
@@ -182,20 +189,28 @@ impl Drop for ClientCount {
 }
 
 /// Do the websocket handshake, turning away whoever shouldn't be here.
-async fn handshake(stream: TcpStream, game: &Game) -> Result<(Socket, Peer)> {
+async fn handshake(stream: TcpStream, shared: &Shared) -> Result<(Socket, Peer)> {
     let found = Arc::new(Mutex::new(None));
     let slot = found.clone();
-    let game = game.clone();
+    let game = shared.game.clone();
+    let version = shared.version.map(HeaderValue::from_static);
+    let say_version = move |headers: &mut HeaderMap| {
+        if let Some(version) = &version {
+            headers.insert(VERSION_HEADER, version.clone());
+        }
+    };
     #[allow(clippy::result_large_err)] // The websocket crate's callback signature.
-    let route = move |request: &Request, response: Response| match admit(request, &game) {
+    let route = move |request: &Request, mut response: Response| match admit(request, &game) {
         Ok(peer) => {
             *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(peer);
+            say_version(response.headers_mut());
             Ok(response)
         }
         Err(status) => {
             tracing::warn!(path = request.uri().path(), %status, "refusing a connection");
             let mut refusal = ErrorResponse::new(None);
             *refusal.status_mut() = status;
+            say_version(refusal.headers_mut());
             Err(refusal)
         }
     };

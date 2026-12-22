@@ -115,6 +115,7 @@ async fn daemon(bind: &str) -> Result<()> {
     std::panic::set_hook(Box::new(|panic| tracing::error!("{panic}")));
     tracing::info!(pid = std::process::id(), %bind, "daemon started");
     let options = DaemonOptions {
+        version: Some(env!("CARGO_PKG_VERSION")),
         script: GameScript::built_in()?,
         folder: bitburner_mcp::default_folder().context("finding a folder for our data")?,
         call_timeout: Duration::from_secs(30),

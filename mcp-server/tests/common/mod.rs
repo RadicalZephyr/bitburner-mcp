@@ -34,6 +34,7 @@ pub const PATIENCE: Duration = Duration::from_secs(5);
 /// No waiting for the game, and no exiting under a slow test.
 pub fn options() -> DaemonOptions {
     DaemonOptions {
+        version: Some(env!("CARGO_PKG_VERSION")),
         script: GameScript::new(SCRIPT).expect("a version"),
         folder: new_folder(),
         call_timeout: PATIENCE,
