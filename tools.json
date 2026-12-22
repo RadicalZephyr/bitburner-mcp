@@ -59,7 +59,7 @@
   {
     "tier": "analyst",
     "name": "script_log",
-    "description": "Read what a script in the running Bitburner game has written to its log, by its `pid`, which `servers` lists. Works for a script that's running on any server, and for one that ended recently. The log has what the script wrote with `ns.print`, and by default what each `ns` call did. Text from `ns.tprint` only goes to the terminal.",
+    "description": "Read what a script in the running Bitburner game has written to its log, by its `pid`, which `servers` lists. Works for a script that's running on any server, and for one that ended recently, unless it was started as temporary. The log has what the script wrote with `ns.print`, and by default what each `ns` call did. Text from `ns.tprint` only goes to the terminal.",
     "inputSchema": {
       "type": "object",
       "properties": {

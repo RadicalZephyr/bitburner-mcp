@@ -30,7 +30,7 @@ export function createScriptLog(ns: NS, queue: Queue, runner: Runner): Tool {
         const watched = value as Watched;
         if (watched.log === undefined) {
             throw new Error(
-                `The game doesn't know a script with pid ${pid}. It only remembers the last ones that ended.`,
+                `The game doesn't know a script with pid ${pid}. Of those that ended, it only remembers the last 50 or so, and none that were started as temporary.`,
             );
         }
         return watched;
