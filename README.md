@@ -123,6 +123,10 @@ the game, and it asks the model to stick to the guide. That's as far as it
 can go. The model may know the game from its training, so it can still give
 something away, in an answer or in thinking that your client shows.
 
+In practice it holds back until it's pressed. Insisting gets past it, and
+so can asking several questions about the ending in a row, which it takes
+as wanting to know. If you don't want spoilers, tell the model so, plainly.
+
 ## Open questions
 
 The four that used to be here are settled in
