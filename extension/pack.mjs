@@ -1,11 +1,15 @@
-// Packs what a release has: the Claude Desktop extension, and an archive with
-// just the program for each system.
+// Packs what a release has: the Claude Desktop extension, and an archive for
+// each system with the program. The archives are Agent Plugins too
+// (https://agent-plugins.org), which have no way to choose a program by system.
 // node extension/pack.mjs LINUX_BINARY WINDOWS_BINARY
 import { execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const MCPB = '@anthropic-ai/mcpb@2.1.2';
+
+/** The oldest version of the format, for the most apps. */
+const PLUGIN_SCHEMAS = 'https://agent-plugins.org/schemas/1.0.0';
 
 /** What comes with every download, and what it's called there. */
 const TEXTS = [
@@ -46,6 +50,16 @@ mcpb('validate', `${folder}/manifest.json`);
 mcpb('pack', folder, at(`dist/bitburner-mcp-${version}.mcpb`));
 rmSync(folder, { recursive: true });
 
+const plugin = {
+    $schema: `${PLUGIN_SCHEMAS}/plugin.schema.json`,
+    name: manifest.name,
+    version,
+    description: manifest.description,
+    author: manifest.author,
+    repository: manifest.repository.url,
+    license: manifest.license,
+};
+
 // For every other app. A tar file, unlike a zip, always keeps the program
 // executable.
 for (const [system, binary, name, command, options] of [
@@ -57,6 +71,13 @@ for (const [system, binary, name, command, options] of [
     cpSync(binary, at(`dist/${archive}/${name}`));
     chmodSync(at(`dist/${archive}/${name}`), 0o755);
     for (const [from, to] of TEXTS) cpSync(at(from), at(`dist/${archive}/${to}`));
+    const { args } = manifest.server.mcp_config;
+    const mcp = {
+        $schema: `${PLUGIN_SCHEMAS}/mcp.schema.json`,
+        mcpServers: { bitburner: { type: 'stdio', command: `./${name}`, args } },
+    };
+    writeFileSync(at(`dist/${archive}/plugin.json`), JSON.stringify(plugin, null, 2));
+    writeFileSync(at(`dist/${archive}/mcp.json`), JSON.stringify(mcp, null, 2));
     const [flags, extension] = options;
     execFileSync(command, [flags, archive + extension, archive], { cwd: at('dist'), stdio: 'inherit' });
     rmSync(at(`dist/${archive}`), { recursive: true });

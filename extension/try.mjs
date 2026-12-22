@@ -1,5 +1,6 @@
-// Unpacks the extension in dist/ and starts it like Claude Desktop does, then
-// checks that it answers and that a game could download its script.
+// Unpacks what's in dist/ for this system, the extension and the plugin, and
+// starts each like an app does. Then it checks that it answers and that a game
+// could download its script.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
@@ -10,62 +11,82 @@ import { fileURLToPath } from 'node:url';
 
 const PORT = 12599;
 
+const windows = process.platform === 'win32';
 const dist = fileURLToPath(new URL('dist/', import.meta.url));
-const file = readdirSync(dist).find((name) => name.endsWith('.mcpb'));
-assert.ok(file, 'there is no .mcpb in dist/');
-const folder = mkdtempSync(join(tmpdir(), 'bitburner-mcp-'));
-// Windows' tar reads zip files too, and only this one does.
-if (process.platform === 'win32') {
-    const tar = join(process.env.SystemRoot, 'System32', 'tar.exe');
-    execFileSync(tar, ['-xf', join(dist, file), '-C', folder]);
-} else {
-    execFileSync('unzip', ['-q', join(dist, file), '-d', folder]);
+
+/** Unpack the file that ends with this, and return its name and the folder. */
+function unpack(ending) {
+    const file = readdirSync(dist).find((name) => name.endsWith(ending));
+    assert.ok(file, `there is no ${ending} in dist/`);
+    const folder = mkdtempSync(join(tmpdir(), 'bitburner-mcp-'));
+    if (windows || ending.endsWith('.tar.gz')) {
+        // Windows' own tar reads zip files too. Others don't.
+        const tar = windows ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+        execFileSync(tar, ['-xf', join(dist, file), '-C', folder]);
+    } else {
+        execFileSync('unzip', ['-q', join(dist, file), '-d', folder]);
+    }
+    return [file, folder];
 }
 
-const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'));
-const { platform_overrides: overrides, ...usual } = manifest.server.mcp_config;
+const json = (...path) => JSON.parse(readFileSync(join(...path), 'utf8'));
+
+const [extension, extensionFolder] = unpack('.mcpb');
+const { version, tools: listed, server: described } = json(extensionFolder, 'manifest.json');
+const names = listed.map((tool) => tool.name).sort();
+const { platform_overrides: overrides, ...usual } = described.mcp_config;
 const { command, args } = { ...usual, ...overrides[process.platform] };
-const server = spawn(command.replace('${__dirname}', folder), args, {
-    env: { ...process.env, BITBURNER_MCP_BIND: `127.0.0.1:${PORT}` },
-    stdio: ['pipe', 'pipe', 'inherit'],
-});
-const giveUp = setTimeout(() => {
-    console.error('no answer in 30 seconds');
-    server.kill();
-    process.exit(1);
-}, 30_000);
+await check(extension, command.replace('${__dirname}', extensionFolder), args, PORT);
 
-const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
-const send = (message) => server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
-async function request(id, method, params) {
-    send({ id, method, params });
-    const response = JSON.parse((await lines.next()).value);
-    assert.equal(response.id, id);
-    assert.ok(response.result, JSON.stringify(response));
-    return response.result;
-}
-
-const { serverInfo } = await request(1, 'initialize', {
-    protocolVersion: '2025-11-25',
-    capabilities: {},
-    clientInfo: { name: 'try', version: '0' },
-});
-assert.equal(serverInfo.version, manifest.version);
-send({ method: 'notifications/initialized' });
-
-const { tools } = await request(2, 'tools/list', {});
-assert.deepEqual(
-    tools.map((tool) => tool.name).sort(),
-    manifest.tools.map((tool) => tool.name).sort(),
-);
-
-const response = await fetch(`http://localhost:${PORT}/mcp.js`);
-assert.equal(response.status, 200);
-assert.match(await response.text(), new RegExp(`^// bitburner-mcp ${manifest.version}\\+`));
-
-server.stdin.end();
-const code = await new Promise((resolve) => server.on('exit', resolve));
-assert.equal(code, 0);
-clearTimeout(giveUp);
-console.log(`${file} works on ${process.platform}`);
+const [archive, archiveFolder] = unpack(windows ? '-windows-x64.zip' : '-linux-x64.tar.gz');
+const plugin = join(archiveFolder, archive.replace(/\.(zip|tar\.gz)$/, ''));
+assert.equal(json(plugin, 'plugin.json').version, version);
+const { bitburner } = json(plugin, 'mcp.json').mcpServers;
+await check(archive, join(plugin, bitburner.command), bitburner.args, PORT + 1);
 process.exit(0);
+
+async function check(what, command, args, port) {
+    const server = spawn(command, args, {
+        env: { ...process.env, BITBURNER_MCP_BIND: `127.0.0.1:${port}` },
+        stdio: ['pipe', 'pipe', 'inherit'],
+    });
+    const giveUp = setTimeout(() => {
+        console.error(`no answer from ${what} in 30 seconds`);
+        server.kill();
+        process.exit(1);
+    }, 30_000);
+
+    const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+    const send = (message) => server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+    async function request(id, method, params) {
+        send({ id, method, params });
+        const response = JSON.parse((await lines.next()).value);
+        assert.equal(response.id, id);
+        assert.ok(response.result, JSON.stringify(response));
+        return response.result;
+    }
+
+    const { serverInfo } = await request(1, 'initialize', {
+        protocolVersion: '2025-11-25',
+        capabilities: {},
+        clientInfo: { name: 'try', version: '0' },
+    });
+    assert.equal(serverInfo.version, version);
+    send({ method: 'notifications/initialized' });
+
+    const { tools } = await request(2, 'tools/list', {});
+    assert.deepEqual(
+        tools.map((tool) => tool.name).sort(),
+        names,
+    );
+
+    const response = await fetch(`http://localhost:${port}/mcp.js`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), new RegExp(`^// bitburner-mcp ${version}\\+`));
+
+    server.stdin.end();
+    const code = await new Promise((resolve) => server.on('exit', resolve));
+    assert.equal(code, 0);
+    clearTimeout(giveUp);
+    console.log(`${what} works on ${process.platform}`);
+}

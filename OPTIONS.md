@@ -61,8 +61,23 @@ Shows this.
 
 ## Setting it up in an app
 
-Most apps that take MCP servers have a settings file like this one. Use the
-full path to the program, and give each option and each value its own quotes.
+Unpack the archive somewhere it can stay, because the app starts the program
+from there.
+
+**ChatGPT desktop:** in Settings, under MCP servers, add a server and choose
+STDIO. The command is the full path to the program, and the arguments are
+`--may-ask` and `player`. Then restart the app.
+
+**OpenCode:** run this, with the full path to the program:
+
+    opencode mcp add bitburner --global -- /path/to/bitburner-mcp --may-ask player
+
+**Apps that install plugins from a folder:** the unpacked folder is one, in the
+Agent Plugins format.
+
+**Others:** most apps that take MCP servers have a settings file like this one.
+Use the full path to the program, and give each option and each value its own
+quotes.
 
     {
       "mcpServers": {
