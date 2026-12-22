@@ -39,7 +39,7 @@ async fn asks_first_and_then_remembers() {
     let answers = json!({"programming": "never", "scripts": "write them for me"});
     let advice = play_style(&mut client, answers).await;
     assert!(advice.contains("never programmed"), "{advice}");
-    assert!(advice.contains("about/first_script"), "{advice}");
+    assert!(advice.contains("about/tutorial"), "{advice}");
 
     // Another session, and then another daemon.
     let mut other = Client::spawn(daemon.addr);

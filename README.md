@@ -79,9 +79,10 @@ that order.
 ## Running
 
 For Claude Desktop on Windows or Linux, get the `.mcpb` file from the
-[releases](https://github.com/RadicalZephyr/bitburner-mcp/releases) and
-double-click it. Claude tells you the rest. What follows is for other clients
-and for working on it.
+[releases](https://github.com/RadicalZephyr/bitburner-mcp/releases), and choose
+it in **Settings > Extensions > Advanced settings > Install Extension…**.
+Claude tells you the rest. For other clients, the releases have the program by
+itself. What follows is for those, and for working on it.
 
 1. Register the MCP server with your MCP client as a stdio server, e.g.
    `claude mcp add bitburner -- /path/to/bitburner-mcp`. The daemon it
@@ -111,7 +112,7 @@ and for working on it.
    run mcp/mcp.js
    ```
 
-   The terminal doesn't take them during the tutorial. In the web version,
+   The terminal doesn't take them during the tutorial, so finish that first. In the web version,
    the browser asks whether the page may access your device or local
    network, and you have to allow it.
 

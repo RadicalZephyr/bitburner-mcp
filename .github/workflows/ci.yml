@@ -147,7 +147,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: extension
-          path: extension/dist/*.mcpb
+          path: extension/dist/*
           if-no-files-found: error
 
   # The file people get, unpacked and started the way Claude Desktop does it.
@@ -192,4 +192,4 @@ jobs:
           file="extension/dist/bitburner-mcp-${TAG#v}.mcpb"
           test -f "$file" || { echo "The tag is $TAG, but this is $(ls extension/dist)"; exit 1; }
           case "$TAG" in *-*) pre=--prerelease ;; *) pre= ;; esac
-          gh release create "$TAG" --verify-tag --draft $pre --title "$TAG" --notes-file extension/INSTALL.md "$file"
+          gh release create "$TAG" --verify-tag --draft $pre --title "$TAG" --notes-file extension/INSTALL.md extension/dist/*

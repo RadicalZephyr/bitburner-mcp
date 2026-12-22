@@ -117,12 +117,14 @@ impl fmt::Display for CallError {
             Self::NotConnected { port } => write!(
                 f,
                 "Bitburner isn't connected. Only the player can change that, so don't troubleshoot \
-                 or retry: tell them what to do, and wait until they say it's done.\n\nThey open \
-                 the game and type these two commands in its terminal, the second one once the \
-                 first has finished:\n\n```\n{}\n```\n\nIf they've done this before, the second is \
-                 enough. The terminal doesn't take them during the tutorial, so they finish or \
-                 leave that first. If a browser asks whether the page may access their device or \
-                 local network, they have to allow it.",
+                 or retry: tell them what to do, and wait until they say it's done.\n\nIf they're \
+                 new to the game, the tutorial it starts with comes first. They should follow it \
+                 to the end and not leave it, because it can't be connected until then. Offer to \
+                 help if they get stuck: `about/tutorial` in `read_guide` says how.\n\nAfter that, or \
+                 if they've played before, they type these two commands in the game's terminal, \
+                 the second one once the first has finished:\n\n```\n{}\n```\n\nIf they've done this \
+                 before, the second is enough. If a browser asks whether the page may access their \
+                 device or local network, they have to allow it.",
                 install::commands(*port)
             ),
             Self::Updating => f.write_str(

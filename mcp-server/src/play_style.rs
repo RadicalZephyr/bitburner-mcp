@@ -135,8 +135,12 @@ fn advice(style: PlayStyle) -> String {
     };
     let mut text = how.to_owned();
     if matches!(programming, Programming::Never) {
-        text += "\n\nIf they have no script yet, `about/first_script` in `read_guide` has the \
-                 clicks and keys for the first one.";
+        text += "\n\nIf they've just started, they learn the basics from the game's own tutorial, \
+                 so send them there instead of teaching those yourself. `about/tutorial` in \
+                 `read_guide` says how to help with it, and `about/after_tutorial` what to do next. \
+                 Someone who finished it has `n00dles.js`.\n\nWhen they change a script themselves, show the \
+                 whole script as it should look afterwards, and say which lines are new. Given \
+                 only a few lines, they can't tell which of those they already have.";
     }
     text += "\n\nCheck that a script fits in the free RAM before you give it to them. If you have \
              `write_file`, offer to save scripts in the game for them, so they don't have to paste. \
