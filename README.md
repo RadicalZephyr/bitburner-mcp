@@ -12,13 +12,16 @@ Status: walking skeleton, 2026-12-21. An MCP client can call one tool,
 Two pieces, two languages.
 
 ```
-MCP client --stdio--> mcp-server (Rust, on the host) <--websocket-- mcp.js (TypeScript, inside Bitburner)
+MCP client --stdio--> shim --websocket--> daemon <--websocket-- mcp.js
+                      (mcp-server: Rust, on the host)     (ingame: TypeScript, inside Bitburner)
 ```
 
 - `ingame/` builds `dist/mcp/mcp.js`, a single-file Netscript script. It runs
   inside the game page and dials out to the MCP server.
 - `mcp-server/` builds `bitburner-mcp`. An MCP client spawns it and talks
-  MCP over stdio; it accepts the game's websocket.
+  MCP over stdio. What it spawns is a shim: it passes messages to a daemon
+  that every session shares, starting it if need be, and the daemon
+  accepts the game's websocket.
 - `tools.json` is the tool catalog, an array of MCP tool definitions
   built into the MCP server.
 
@@ -79,13 +82,17 @@ cd mcp-server && cargo build --release
 ## Running
 
 1. Register the MCP server with your MCP client as a stdio server, e.g.
-   `claude mcp add bitburner -- /path/to/bitburner-mcp`. It listens for
-   the game on `127.0.0.1:12526` (`BITBURNER_MCP_BIND` overrides) and
-   logs to stderr.
+   `claude mcp add bitburner -- /path/to/bitburner-mcp`. The daemon it
+   starts listens on `127.0.0.1:12526` (`BITBURNER_MCP_BIND` overrides),
+   logs to `bitburner-mcp.log` in the system temp directory, and exits a
+   minute after the last session closes.
 2. Get `mcp/mcp.js` into the game: `bitburner-filesync` pointed at
    `ingame/dist`, or paste it into the in-game editor under that name.
 3. `run mcp/mcp.js` in the game terminal. It connects, and reconnects every
    5s if the MCP server goes away. Kill the script to stop.
+
+After rebuilding the MCP server, `bitburner-mcp restart` puts the new build
+behind every open session. The game reconnects within 5 seconds.
 
 To smoke test the MCP server without a client, run it in a terminal and
 type `{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers

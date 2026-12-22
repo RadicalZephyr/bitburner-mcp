@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
-use tokio::sync::{mpsc, oneshot};
-use tokio::time::timeout;
+use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::protocol::ToGame;
 
@@ -16,8 +16,12 @@ pub(crate) type Answer = Result<Value, String>;
 
 /// Handle to whichever game is connected, if any. Cheap to clone.
 #[derive(Clone)]
-pub struct Game {
+pub(crate) struct Game {
     call_timeout: Duration,
+    /// Until then, a call waits for the game instead of failing.
+    grace_ends: Instant,
+    /// Notified when a game connects, whatever its version.
+    arrival: Arc<Notify>,
     state: Arc<Mutex<State>>,
 }
 
@@ -31,8 +35,6 @@ enum Status {
     Disconnected,
     /// The last game to connect was a different version.
     Outdated,
-    /// Another process is listening on our port.
-    PortTaken,
     Connected(Connection),
 }
 
@@ -50,7 +52,6 @@ struct Connection {
 pub(crate) enum CallError {
     NotConnected,
     Outdated,
-    PortTaken,
     Dropped { tool: String },
     TimedOut { tool: String, after: Duration },
     Failed(String),
@@ -68,11 +69,6 @@ impl fmt::Display for CallError {
                 "The `mcp/mcp.js` in the game is a different version from this MCP server. \
                  Ask the player to update it and run it again. Only they can do that, so don't \
                  troubleshoot or retry: tell them, and wait until they say it's done.",
-            ),
-            Self::PortTaken => f.write_str(
-                "Another program is using the port Bitburner connects to, most likely another \
-                 MCP client that has the game. Ask the player to close it. Don't troubleshoot \
-                 or stop programs yourself: tell them, and wait until they say it's closed.",
             ),
             Self::Dropped { tool } => write!(
                 f,
@@ -92,10 +88,13 @@ impl fmt::Display for CallError {
 }
 
 impl Game {
-    /// `call_timeout` is how long a call may take before we stop waiting.
-    pub fn new(call_timeout: Duration) -> Self {
+    /// `call_timeout` is how long a call may take before we stop waiting, and
+    /// `grace` how long from now calls wait for a game to connect.
+    pub(crate) fn new(call_timeout: Duration, grace: Duration) -> Self {
         Self {
             call_timeout,
+            grace_ends: Instant::now() + grace,
+            arrival: Arc::new(Notify::new()),
             state: Arc::new(Mutex::new(State {
                 status: Status::Disconnected,
                 next_id: 1,
@@ -106,7 +105,7 @@ impl Game {
     /// Run a tool in the game. Never retried, because a call that failed may
     /// still have happened.
     pub(crate) async fn call(&self, tool: &str, args: Value) -> Result<Value, CallError> {
-        let (id, answer) = self.start_call(tool, args)?;
+        let (id, answer) = self.start_call_in_grace(tool, args).await?;
         match timeout(self.call_timeout, answer).await {
             Ok(Ok(answer)) => answer.map_err(CallError::Failed),
             Ok(Err(_)) => Err(CallError::Dropped {
@@ -124,6 +123,25 @@ impl Game {
         }
     }
 
+    /// Start a call, waiting for a game first if the grace period isn't over.
+    async fn start_call_in_grace(
+        &self,
+        tool: &str,
+        args: Value,
+    ) -> Result<(u64, oneshot::Receiver<Answer>), CallError> {
+        loop {
+            // Listen before looking, or a game could arrive in between.
+            let mut arrival = std::pin::pin!(self.arrival.notified());
+            arrival.as_mut().enable();
+            match self.start_call(tool, args.clone()) {
+                Err(CallError::NotConnected) if Instant::now() < self.grace_ends => {
+                    let _ = timeout_at(self.grace_ends, arrival).await;
+                }
+                started => return started,
+            }
+        }
+    }
+
     fn start_call(
         &self,
         tool: &str,
@@ -135,7 +153,6 @@ impl Game {
             Status::Connected(connection) => connection,
             Status::Disconnected => return Err(CallError::NotConnected),
             Status::Outdated => return Err(CallError::Outdated),
-            Status::PortTaken => return Err(CallError::PortTaken),
         };
         let (tx, rx) = oneshot::channel();
         connection.pending.insert(id, tx);
@@ -166,6 +183,7 @@ impl Game {
         {
             let _ = old.to_game.send(ToGame::Replaced);
         }
+        self.arrival.notify_waiters();
         (id, frames)
     }
 
@@ -198,14 +216,7 @@ impl Game {
         if !matches!(state.status, Status::Connected(_)) {
             state.status = Status::Outdated;
         }
-    }
-
-    pub(crate) fn port_taken(&self) {
-        self.lock().status = Status::PortTaken;
-    }
-
-    pub(crate) fn port_bound(&self) {
-        self.lock().status = Status::Disconnected;
+        self.arrival.notify_waiters();
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

@@ -1,45 +1,110 @@
-//! An MCP client that speaks JSON lines to `serve`.
+//! An MCP client that speaks JSON lines to a shim, a daemon behind it, and a
+//! websocket playing the game.
 
 // Each test file uses a different part of this.
 #![allow(dead_code)]
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
+use bitburner_mcp::DaemonOptions;
+use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::io::{
     AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf, duplex,
     split,
 };
+use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::{Error, Message};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
-use bitburner_mcp::Game;
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const STEAM: &str = "file://";
 
 /// Long enough for a slow machine, short enough that a hang fails the test.
 pub const PATIENCE: Duration = Duration::from_secs(5);
 
+/// No waiting for the game, and no exiting under a slow test.
+pub fn options() -> DaemonOptions {
+    DaemonOptions {
+        call_timeout: PATIENCE,
+        game_grace: Duration::ZERO,
+        idle_exit: Duration::from_secs(60),
+    }
+}
+
+/// A daemon that goes away when it's dropped, like one that crashed.
+pub struct Daemon {
+    pub addr: SocketAddr,
+    pub task: JoinHandle<anyhow::Result<()>>,
+}
+
+impl Daemon {
+    pub async fn start(options: DaemonOptions) -> Self {
+        Self::start_at("127.0.0.1:0".parse().unwrap(), options).await
+    }
+
+    pub async fn start_at(addr: SocketAddr, options: DaemonOptions) -> Self {
+        let listener = TcpListener::bind(addr).await.expect("a free port");
+        let addr = listener.local_addr().expect("an address");
+        let task = tokio::spawn(bitburner_mcp::daemon(listener, options));
+        Self { addr, task }
+    }
+
+    /// Kill the daemon and start another on the same port.
+    pub async fn restart(self, options: DaemonOptions) -> Self {
+        let addr = self.addr;
+        self.kill().await;
+        Self::start_at(addr, options).await
+    }
+
+    pub async fn kill(mut self) {
+        self.task.abort();
+        let _ = (&mut self.task).await;
+    }
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 pub struct Client {
     to_server: WriteHalf<DuplexStream>,
     from_server: Lines<BufReader<ReadHalf<DuplexStream>>>,
-    server: JoinHandle<anyhow::Result<()>>,
+    shim: JoinHandle<anyhow::Result<()>>,
 }
 
 impl Client {
-    pub fn spawn(game: Game) -> Self {
+    /// A client whose shim expects a daemon at `addr`, now or soon.
+    pub fn spawn(addr: SocketAddr) -> Self {
+        Self::spawn_with(addr, || Ok(()))
+    }
+
+    pub fn spawn_with(
+        addr: SocketAddr,
+        start_daemon: impl Fn() -> anyhow::Result<()> + Send + Sync + 'static,
+    ) -> Self {
         let (ours, theirs) = duplex(64 * 1024);
         let (reader, writer) = split(theirs);
-        let server = tokio::spawn(bitburner_mcp::serve(reader, writer, game));
+        let shim = tokio::spawn(async move {
+            bitburner_mcp::shim(reader, writer, &addr.to_string(), start_daemon).await
+        });
         let (from_server, to_server) = split(ours);
         Self {
             to_server,
             from_server: BufReader::new(from_server).lines(),
-            server,
+            shim,
         }
     }
 
     /// A client that has finished the `2025-11-25` handshake.
-    pub async fn connected(game: Game) -> Self {
-        let mut client = Self::spawn(game);
+    pub async fn connected(addr: SocketAddr) -> Self {
+        let mut client = Self::spawn(addr);
         client.initialize("2025-11-25").await;
         client
             .send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
@@ -78,7 +143,7 @@ impl Client {
             "jsonrpc": "2.0",
             "id": id,
             "method": "tools/call",
-            "params": {"name": "player", "arguments": {}},
+            "params": {"name": "player", "arguments": {}, "_meta": meta()},
         }))
         .await;
     }
@@ -101,14 +166,32 @@ impl Client {
         .await
     }
 
-    /// Hang up, and return what `serve` returned.
+    /// Hang up, and return what the shim returned.
     pub async fn close(self) -> anyhow::Result<()> {
         drop((self.to_server, self.from_server));
-        timeout(PATIENCE, self.server)
-            .await
-            .expect("server should stop in time")
-            .expect("server should not panic")
+        ended(self.shim).await
     }
+
+    /// Wait for the shim to end by itself, and return what it returned.
+    pub async fn ended(self) -> anyhow::Result<()> {
+        ended(self.shim).await
+    }
+}
+
+async fn ended(shim: JoinHandle<anyhow::Result<()>>) -> anyhow::Result<()> {
+    timeout(PATIENCE, shim)
+        .await
+        .expect("shim should end in time")
+        .expect("shim should not panic")
+}
+
+/// What a client without a handshake sends with every request.
+pub fn meta() -> Value {
+    json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    })
 }
 
 /// The text of a tool result that must be an error.
@@ -119,4 +202,88 @@ pub fn error_text(response: &Value) -> String {
         .as_str()
         .expect("text content")
         .to_owned()
+}
+
+pub struct FakeGame(WebSocketStream<MaybeTlsStream<TcpStream>>);
+
+impl FakeGame {
+    pub async fn dial(addr: SocketAddr, origin: &str) -> Result<Self, Error> {
+        let mut request = format!("ws://{addr}").into_client_request()?;
+        request
+            .headers_mut()
+            .insert("origin", origin.parse().expect("a header value"));
+        Ok(Self(connect_async(request).await?.0))
+    }
+
+    /// Connect and say hello, without reading the answer.
+    pub async fn hello(addr: SocketAddr, version: &str) -> Self {
+        let mut game = Self::dial(addr, STEAM).await.expect("should connect");
+        game.send(json!({"type": "hello", "version": version}))
+            .await;
+        game
+    }
+
+    pub async fn connected(addr: SocketAddr) -> Self {
+        let mut game = Self::hello(addr, VERSION).await;
+        assert_eq!(game.receive().await, json!({"type": "welcome"}));
+        game
+    }
+
+    pub async fn send(&mut self, frame: Value) {
+        self.0
+            .send(Message::text(frame.to_string()))
+            .await
+            .expect("server should be reading");
+    }
+
+    pub async fn receive(&mut self) -> Value {
+        let message = timeout(PATIENCE, self.0.next())
+            .await
+            .expect("server should send in time")
+            .expect("server should not hang up")
+            .expect("websocket should work");
+        serde_json::from_str(message.to_text().expect("a text frame")).expect("JSON")
+    }
+
+    /// Wait for a call to `player` and return its id.
+    pub async fn receive_call(&mut self) -> u64 {
+        let frame = self.receive().await;
+        let id = frame["id"].as_u64().expect("a numeric id");
+        assert_eq!(
+            frame,
+            json!({"type": "call", "id": id, "tool": "player", "args": {}})
+        );
+        id
+    }
+
+    pub async fn answer(&mut self, id: u64, value: Value) {
+        self.send(json!({"type": "result", "id": id, "value": value}))
+            .await;
+    }
+
+    /// Wait for the server to close the connection.
+    pub async fn hung_up(&mut self) {
+        let end = timeout(PATIENCE, self.0.next())
+            .await
+            .expect("server should close in time");
+        assert!(matches!(end, None | Some(Ok(Message::Close(_)))), "{end:?}");
+    }
+}
+
+/// One call, all the way through.
+pub async fn assert_works(client: &mut Client, game: &mut FakeGame) {
+    client.start_call(7).await;
+    let id = game.receive_call().await;
+    game.answer(id, json!({"money": 1000})).await;
+    let response = client.receive().await;
+    assert_eq!(response["id"], 7);
+    assert_ne!(response["result"]["isError"], true, "{response}");
+    assert_eq!(result_value(&response), json!({"money": 1000}));
+}
+
+pub fn result_value(response: &Value) -> Value {
+    let text = response["result"]["content"][0]["text"]
+        .as_str()
+        .expect("text content");
+    serde_json::from_str(text).expect("the game's value as JSON")
 }

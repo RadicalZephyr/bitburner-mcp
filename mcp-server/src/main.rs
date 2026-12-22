@@ -1,26 +1,110 @@
-//! Runs the MCP server over stdio. stdout carries only JSON-RPC, so logs go
-//! to stderr.
+//! The command line. With no arguments it's the shim an MCP client starts, so
+//! stdout carries only JSON-RPC.
 
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::Duration;
 
-use bitburner_mcp::Game;
+use anyhow::{Context, Result, bail};
+use bitburner_mcp::DaemonOptions;
+use tokio::net::TcpListener;
 
-/// Address the game dials. Override with `BITBURNER_MCP_BIND`. The Remote
-/// File API convention is 12525; this is the next port up.
+/// The one port we use: the game and the shims both dial it. Override with
+/// `BITBURNER_MCP_BIND`. The Remote File API convention is 12525; this is the
+/// next port up.
 const DEFAULT_BIND: &str = "127.0.0.1:12526";
 
-const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+const OPTIONS: DaemonOptions = DaemonOptions {
+    call_timeout: Duration::from_secs(30),
+    // `mcp.js` tries to reconnect every 5 seconds.
+    game_grace: Duration::from_secs(6),
+    idle_exit: Duration::from_secs(60),
+};
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .init();
+async fn main() {
+    let code = match run().await {
+        Ok(()) => 0,
+        Err(err) => {
+            eprintln!("bitburner-mcp: {err:#}");
+            1
+        }
+    };
+    // Not a plain return: that waits for the read of stdin to finish, and the
+    // shim can be done before the client closes it.
+    std::process::exit(code);
+}
 
+async fn run() -> Result<()> {
     let bind = std::env::var("BITBURNER_MCP_BIND").unwrap_or_else(|_| DEFAULT_BIND.to_owned());
-    let game = Game::new(CALL_TIMEOUT);
-    tokio::select! {
-        served = bitburner_mcp::serve(tokio::io::stdin(), tokio::io::stdout(), game.clone()) => served,
-        listened = bitburner_mcp::listen(&bind, game) => listened,
+    // Looked up now because Linux loses track of it once a build replaces the
+    // file, and the shim has to start the new build.
+    let exe = std::env::current_exe().context("finding our own path")?;
+    match std::env::args().nth(1).as_deref() {
+        None => {
+            let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
+            bitburner_mcp::shim(stdin, stdout, &bind, || start_daemon(&exe)).await
+        }
+        Some("daemon") => daemon(&bind).await,
+        Some("restart") => {
+            bitburner_mcp::stop(&bind).await?;
+            start_daemon(&exe)?;
+            println!("restarted; the log is {}", log_path().display());
+            Ok(())
+        }
+        Some(other) => bail!("unknown command {other}; expected daemon, restart or nothing"),
     }
+}
+
+async fn daemon(bind: &str) -> Result<()> {
+    // Holding the port is what makes us the daemon. If another has it, leave
+    // before touching its log.
+    let listener = TcpListener::bind(bind)
+        .await
+        .with_context(|| format!("binding {bind}"))?;
+    let log = File::create(log_path()).context("creating the log")?;
+    tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(Mutex::new(log))
+        .init();
+    std::panic::set_hook(Box::new(|panic| tracing::error!("{panic}")));
+    tracing::info!(pid = std::process::id(), %bind, "daemon started");
+    bitburner_mcp::daemon(listener, OPTIONS).await
+}
+
+fn log_path() -> PathBuf {
+    std::env::temp_dir().join("bitburner-mcp.log")
+}
+
+/// Start a daemon that outlives us. If there already is one, the new one finds
+/// the port taken and exits.
+fn start_daemon(exe: &Path) -> Result<()> {
+    let mut command = Command::new(exe);
+    command
+        .arg("daemon")
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // Out of our process group, so that whatever stops the shim leaves the
+    // daemon alone.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(windows)]
+    {
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
+        );
+    }
+    let mut child = command
+        .spawn()
+        .with_context(|| format!("running {}", exe.display()))?;
+    // Reap it if it ends before we do.
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }

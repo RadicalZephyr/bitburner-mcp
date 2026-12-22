@@ -24,22 +24,24 @@ Each half is built from its own directory. There is no root build.
 
 - `cargo build` (`--release` for the binary an MCP client should spawn)
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt` before committing
-- `cargo test`, or `cargo test <name>` for one. `tests/mcp.rs` is what the client sees, as JSON lines over an in-memory stream; `tests/game.rs` adds a real websocket playing the game. Keep MCP crate types out of both, so they survive replacing the crate
-- `cargo run` speaks MCP on stdio and listens for the game on `127.0.0.1:12526`; `BITBURNER_MCP_BIND` overrides. Logs go to stderr; stdout carries only JSON-RPC.
+- `cargo test`, or `cargo test <name>` for one. Every test runs a JSON-lines client through a shim and a daemon: `tests/mcp.rs` is what the client sees, `tests/game.rs` adds a websocket playing the game, `tests/daemon.rs` is sharing, restarts and the real binary. Keep MCP crate types out of them, so they survive replacing the crate
+- `cargo run` is the shim: it speaks MCP on stdio and starts a daemon on `127.0.0.1:12526` if there isn't one; `BITBURNER_MCP_BIND` overrides. stdout carries only JSON-RPC.
+- `cargo build --release && target/release/bitburner-mcp restart` puts a change into every open session, new tools included. Only a change to `src/shim.rs` or `src/main.rs` needs the sessions restarted. The daemon logs to `bitburner-mcp.log` in the system temp directory
 
 ## How the halves connect
 
-MCP client, stdio (newline-delimited JSON-RPC), MCP server, websocket (one JSON frame per text message), `mcp.js`.
+MCP client, stdio (newline-delimited JSON-RPC), shim, websocket, daemon, websocket (one JSON frame per text message), `mcp.js`.
 
-- The MCP server owns MCP (record 0002). `serve` in `mcp-server/src/lib.rs` runs it over any byte stream, and `mcp-server/src/mcp.rs` holds the handler, on top of `rmcp`.
+- The MCP server is one daemon behind a stdio shim per session (record 0003). The daemon (`mcp-server/src/daemon.rs`) owns MCP (record 0002), with the handler in `mcp-server/src/mcp.rs` on top of `rmcp`. The shim (`mcp-server/src/shim.rs`) relays, starts the daemon, and fails open requests when it goes away. Keep it small, and put behaviour in the daemon.
+- One port for everything: the game at `/`, shims at `/client`, `restart` at `/stop`. The daemon exits after a minute without shims.
 - `tools.json` at the repo root is the catalog, an array of MCP tool definitions embedded at build time.
 - The frames are in `mcp-server/src/protocol.rs`. The game opens with `hello` and its version, which has to equal the MCP server's: `Cargo.toml` and `ingame/package.json` move together, and a test checks it. `hello` and `outdated` can never change shape.
 - The MCP server sends calls as they come and matches answers by id. Keeping `ns` calls from overlapping is the game's job.
 - One game at a time, and the newest wins; the old one gets `replaced` and must not reconnect. Calls are never retried, because a failed one may still have happened.
-- `Origin` is checked against `ALLOWED_ORIGINS` in `mcp-server/src/listener.rs`, so other web pages can't pose as the game.
+- `admit` in `mcp-server/src/daemon.rs` checks `Origin`, so web pages can't pose as the game or act as a client.
 - In the game, `ingame/src/connection.ts` speaks the protocol and `ingame/src/tools/` has one file per tool. A test checks that the tools match `tools.json`.
 - The port lives in exactly two places: `DEFAULT_BIND` in `mcp-server/src/main.rs` and `DEFAULT_URL` in `ingame/src/main.ts`. Change both.
-- stdin EOF ends the process.
+- stdin EOF ends the shim. The game gets 6 seconds to find a new daemon before a call says it isn't connected; keep that above `RECONNECT_MS` in `ingame/src/main.ts`.
 
 ## Constraints from the game
 

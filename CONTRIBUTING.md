@@ -111,10 +111,14 @@ says when and where it goes.
 
 ## Testing the MCP server
 
-`mcp-server/tests/mcp.rs` tests what an MCP client sees, as JSON lines in and
-out of `serve`. `mcp-server/tests/game.rs` adds a real websocket playing the
-game. Keep types from the MCP crate out of both. Replacing the crate is only
-cheap while they don't depend on it.
+The tests in `mcp-server/tests/` run a client that speaks JSON lines through a
+shim and a daemon, with a websocket playing the game. Keep types from the MCP
+crate out of them. Replacing the crate is only cheap while they don't depend on
+it.
+
+Put behaviour in the daemon, not the shim. A change to the daemon reaches open
+sessions with `bitburner-mcp restart`, but a change to the shim needs every
+session restarted.
 
 The two halves check that their versions are equal when the game connects, so
 change the version in `mcp-server/Cargo.toml` and `ingame/package.json`
