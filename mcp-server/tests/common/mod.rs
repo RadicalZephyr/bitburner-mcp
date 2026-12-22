@@ -47,8 +47,7 @@ pub fn options() -> DaemonOptions {
 pub fn new_folder() -> PathBuf {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     let count = COUNT.fetch_add(1, Ordering::Relaxed);
-    let name = format!("daemon-{}-{count}", std::process::id());
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let folder = scratch(&format!("daemon-{count}"));
     // From an earlier process that had the same id.
     let _ = std::fs::remove_dir_all(&folder);
     folder
@@ -62,7 +61,7 @@ pub struct Daemon {
 
 impl Daemon {
     pub async fn start(options: DaemonOptions) -> Self {
-        Self::start_at("127.0.0.1:0".parse().unwrap(), options).await
+        Self::start_at(free_addr().await, options).await
     }
 
     pub async fn start_at(addr: SocketAddr, options: DaemonOptions) -> Self {
@@ -325,9 +324,31 @@ pub fn result_value(response: &Value) -> Value {
     serde_json::from_str(result_text(response)).expect("the game's value as JSON")
 }
 
+/// A path for a test's files. Test programs can run at the same time, so each
+/// process has its own.
+pub fn scratch(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()))
+}
+
+/// An address that no other test gets, and nobody listens on. The system hands
+/// out free ports from a range above these, and gives one that a test let go of
+/// to the next one that asks, but some tests use theirs again. This doesn't
+/// listen on it to find out, because it might not be free right afterwards.
+pub async fn free_addr() -> SocketAddr {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    loop {
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let port = 20_000 + (std::process::id() as usize * 100 + next) % 12_000;
+        let addr = SocketAddr::from(([127, 0, 0, 1], port as u16));
+        if TcpStream::connect(addr).await.is_err() {
+            return addr;
+        }
+    }
+}
+
 /// A fresh scripts folder. The name needs escaping on its way to the daemon.
 pub fn folder(name: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let root = scratch(name);
     let _ = std::fs::remove_dir_all(&root);
     let scripts = root.join("my scripts & notes=ü");
     std::fs::create_dir_all(scripts.join("lib")).expect("a folder");

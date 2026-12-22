@@ -32,7 +32,7 @@ The MCP server has `ingame/dist/mcp/mcp.js` built in, so build `ingame/` before 
 
 - `cargo build` (`--release` for the binary an MCP client should spawn)
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt` before committing
-- `cargo test`, or `cargo test <name>` for one. Every test runs a JSON-lines client through a shim and a daemon: `tests/mcp.rs` is what the client sees, `tests/game.rs` adds a websocket playing the game, `tests/daemon.rs` is sharing, restarts and the real binary. Keep MCP crate types out of them, so they survive replacing the crate
+- `cargo test`, or `cargo test <name>` for one. Every test runs a JSON-lines client through a shim and a daemon: `tests/mcp.rs` is what the client sees, `tests/game.rs` adds a websocket playing the game, `tests/daemon.rs` is sharing and restarts, and `tests/program.rs` is the real binary. Tests that start programs stay out of `tests/daemon.rs`, because a starting program holds the other tests' ports for a moment. Keep MCP crate types out of them, so they survive replacing the crate
 - `cargo run` is the shim, for the analyst tier unless you add `-- --tier player`: it speaks MCP on stdio and starts a daemon on `127.0.0.1:12526` if there isn't one; `BITBURNER_MCP_BIND` overrides. stdout carries only JSON-RPC.
 - `target/release/bitburner-mcp restart` puts a release build into every open session, new tools included. Claude Code keeps the description of a tool it has already loaded, though, even after a reconnect. So a new option on an existing tool works in an open session, but the model only finds out in a new one, or if someone tells it. The daemon logs to `bitburner-mcp.log` in the system temp directory
 
