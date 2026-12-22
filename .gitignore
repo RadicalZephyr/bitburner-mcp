@@ -8,3 +8,7 @@ mcp-server/target/
 
 # extension/ (Claude Desktop)
 extension/dist/
+
+# playtest/
+playtest/node_modules/
+playtest/results/

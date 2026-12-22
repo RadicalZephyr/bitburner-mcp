@@ -1,0 +1,9 @@
+{
+    "name": "bitburner-mcp-playtest",
+    "private": true,
+    "license": "Apache-2.0",
+    "type": "module",
+    "dependencies": {
+        "@playwright/mcp": "0.0.88"
+    }
+}

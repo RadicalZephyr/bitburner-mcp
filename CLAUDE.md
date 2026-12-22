@@ -14,6 +14,8 @@ Naming: the Rust half is "the MCP server". "Proxy" means the planned in-game sta
 
 The MCP server has `ingame/dist/mcp/mcp.js` built in, so build `ingame/` before running cargo, and again after changing it.
 
+`playtest/` has one model play the game in a browser while another helps it with only our MCP server, to find out which tools are missing. It costs money to run, so ask first. `playtest/README.md` has the details.
+
 `OPTIONS.md` documents the command line. `--help` prints it, and it's in the extension, so change it along with `session` in `mcp-server/src/main.rs`. A test checks that both have the same options.
 
 `extension/` is the Claude Desktop extension: `manifest.json`, `pack.mjs`, which packs it from built binaries, and `try.mjs`, which starts the packed files like an app does. `pack.mjs` also makes an archive for each system with the program, which is an Agent Plugin too (<https://agent-plugins.org>). It uses version 1.0.0 of that format, which has fewer fields than the current one. CI (`.github/workflows/ci.yml`) runs every check on Linux, Windows and macOS, and drafts a release for a `v*` tag. `CONTRIBUTING.md` has the steps for a release.

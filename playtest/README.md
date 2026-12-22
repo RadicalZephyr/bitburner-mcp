@@ -1,0 +1,28 @@
+# Playtests
+
+Two models play the game together. The player only has a web browser, and acts
+like someone who can't program. The analyst only has our MCP server, and helps
+in a chat. What the analyst has to ask, guess or get wrong shows which tools are
+missing.
+
+It can't show what confuses people. The player reads everything, knows how to
+program, and never gets bored. That still takes a person.
+
+```bash
+npm install --prefix playtest
+node playtest/run.mjs            # every scenario in scenarios.mjs
+node playtest/run.mjs name ram   # or some of them
+```
+
+It needs Node 22, a release build of the server, the `claude` CLI and Chromium.
+`BROWSER_COMMAND` says how to start Chromium if it isn't `chromium-browser`.
+`PLAYER` and `ANALYST` choose other models.
+
+**It costs money**: about $1 for a problem that takes a while. `BUDGET` is the
+most one scenario may cost, 0.8 dollars if you don't set it. It can go over by
+one message and the interview at the end.
+
+Each scenario starts a new game with something planted in it, so we know what
+the answer should be. The conversations, a picture of the game at the end, and
+an interview with the analyst land in `playtest/results/`, which isn't
+committed.
