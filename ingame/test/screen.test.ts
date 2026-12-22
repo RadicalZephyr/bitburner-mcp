@@ -144,12 +144,12 @@ test('puts a box that is in the way first', () => {
         ...NOTHING,
         page: 'Terminal',
         dialogs: [{ text: 'Allow it?', buttons: ['Yes', 'No'] }],
-        terminal: { lines: ['[home /]>'], typed: '' },
+        terminal: { lines: ['[home /]>'], typed: '', line: 'ready' },
     });
 
     assert.equal(
         text,
-        'A box is open over the game:\nAllow it?\nButtons: Yes, No\n\nPage: Terminal\n\n[home /]>',
+        'A box is open over the game:\nAllow it?\nButtons: Yes, No\n\nPage: Terminal\n\n[home /]>\n\nInput line: empty, and the cursor is in it',
     );
 });
 
@@ -189,10 +189,43 @@ test('shows the editor with its cursor, and what covers it', () => {
 test('only shows the end of the terminal, and what is typed', () => {
     const lines = Array.from({ length: 45 }, (_, i) => `line ${i}`);
 
-    const text = describe({ ...NOTHING, terminal: { lines, typed: 'run' } });
+    const text = describe({
+        ...NOTHING,
+        terminal: { lines, typed: 'run', line: 'ready' },
+    });
 
     assert.match(text, /\(5 lines above this\)\nline 5\n/);
-    assert.match(text, /line 44\nTyped, but not entered: run$/);
+    assert.match(
+        text,
+        /line 44\n\nInput line: "run", not entered yet, and the cursor is in it$/,
+    );
+});
+
+test('says whether typing goes to the terminal', () => {
+    const see = (input: object, active: boolean) => {
+        const field = Object.assign(element(''), input);
+        const parts: Record<string, Element> = {
+            root: element('', { children: [withMenu('')] }),
+            terminal: element('[home /]>'),
+            'terminal-input': field,
+        };
+        const screen = createScreen(
+            () =>
+                ({
+                    getElementById: (id: string) => parts[id] ?? null,
+                    querySelectorAll: () => [],
+                    activeElement: active ? field : null,
+                }) as unknown as Document,
+        );
+        return String(screen({})).split('\n').at(-1);
+    };
+
+    assert.equal(
+        see({ value: '' }, true),
+        'Input line: empty, and the cursor is in it',
+    );
+    assert.match(see({ value: 'ls' }, false) ?? '', /"ls", not .* not in it/);
+    assert.match(see({ value: '', disabled: true }, false) ?? '', /no typing/);
 });
 
 test('says when a page is cut off', () => {

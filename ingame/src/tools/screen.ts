@@ -21,10 +21,18 @@ export interface Seen {
     dialogs: { text: string; buttons: string[] }[];
     /** Log windows, and whether they're over what the player types in. */
     windows: { title: string; covers: boolean }[];
-    terminal?: { lines: string[]; typed: string } | undefined;
+    terminal?: Terminal | undefined;
     editor?: Editor | undefined;
     /** The text of any other page. */
     text?: string | undefined;
+}
+
+export interface Terminal {
+    lines: string[];
+    /** What's on the line that they type in. */
+    typed: string;
+    /** Whether typing goes there. `busy` is while a command is running. */
+    line: 'ready' | 'not clicked' | 'busy';
 }
 
 export interface Editor {
@@ -101,13 +109,23 @@ export function look(page: Document): Seen {
         seen.editor = readEditor(editor, text);
     } else if (terminal !== null) {
         const lines = tidy(textOf(terminal)).split('\n');
-        const typed = (input as HTMLInputElement | null)?.value ?? '';
-        seen.terminal = { lines, typed };
+        seen.terminal = { lines, ...readInput(page, input) };
     } else {
         seen.text = text;
         if (!menu && text.includes(UNFOCUS)) seen.page = FOCUSED;
     }
     return seen;
+}
+
+function readInput(
+    page: Document,
+    input: HTMLElement | null,
+): Pick<Terminal, 'typed' | 'line'> {
+    const { value = '', disabled = false } = (input
+        ?? {}) as Partial<HTMLInputElement>;
+    if (disabled) return { typed: value, line: 'busy' };
+    const ready = input !== null && page.activeElement === input;
+    return { typed: value, line: ready ? 'ready' : 'not clicked' };
 }
 
 /**
@@ -206,6 +224,12 @@ function overlap(one: Element, other: Element): boolean {
     );
 }
 
+const LINE = {
+    ready: 'and the cursor is in it',
+    'not clicked': 'and the cursor is not in it, so typing does nothing',
+    busy: 'and it takes no typing until the running command is done',
+};
+
 /** Put it in words, with what's in the player's way first. */
 export function describe(seen: Seen): string {
     const parts: string[] = [];
@@ -228,10 +252,11 @@ export function describe(seen: Seen): string {
 
     if (seen.editor) parts.push(describeEditor(seen.editor));
     if (seen.terminal) {
-        const { lines, typed } = seen.terminal;
+        const { lines, typed, line } = seen.terminal;
         const left = lines.length - TERMINAL_LINES;
         const above = left > 0 ? `(${left} lines above this)\n` : '';
-        const entered = typed ? `\nTyped, but not entered: ${typed}` : '';
+        // Also when it's empty, or nobody could tell that they typed nothing.
+        const entered = `\n\nInput line: ${typed ? `"${typed}", not entered yet` : 'empty'}, ${LINE[line]}`;
         parts.push(above + lines.slice(-TERMINAL_LINES).join('\n') + entered);
     }
     if (seen.text) {

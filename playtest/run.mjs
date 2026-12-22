@@ -74,7 +74,7 @@ async function play(asked, port, results) {
         // What setting it up left behind would only confuse them.
         await game.terminal('clear');
 
-        const analyst = new Model(ANALYST, join(work, 'cwd'), join(folder, 'analyst.jsonl'), {
+        const analyst = ANALYST === 'fixed' ? new Fixed(scenario.helper ?? []) : new Model(ANALYST, join(work, 'cwd'), join(folder, 'analyst.jsonl'), {
             prompt: 'You are Claude, a helpful assistant made by Anthropic, chatting with a person in a desktop app.',
             server: { bitburner: { command: SERVER, args: ['--may-ask', 'player', ...(scenario.options ?? [])], env } },
         });
@@ -100,7 +100,8 @@ async function play(asked, port, results) {
 
         const began = Date.now();
         const over = () =>
-            player.cost + analyst.cost > (scenario.dollars ?? BUDGET)
+            analyst.isDone
+            || player.cost + analyst.cost > (scenario.dollars ?? BUDGET)
             || (scenario.minutes !== undefined && Date.now() - began > scenario.minutes * 60_000);
         let said = await player.say('(Look at the game, and then write your first message to the helper.)');
         log('Player', said);
@@ -135,6 +136,25 @@ async function play(asked, port, results) {
         console.log(JSON.stringify(summary));
     } finally {
         await stop();
+    }
+}
+
+/** A helper that says the same whatever happens, to try out a player. */
+class Fixed {
+    cost = 0;
+    calls = [];
+    #messages;
+
+    constructor(messages) {
+        this.#messages = [...messages];
+    }
+
+    async say() {
+        return this.#messages.shift() ?? '(nothing left to say)';
+    }
+
+    get isDone() {
+        return this.#messages.length === 0;
     }
 }
 

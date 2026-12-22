@@ -60,6 +60,8 @@ export const scenarios = {
         },
         player:
             'You just typed in your first script by hand and saved it. You are sure that you called it steal.js. But when you type "run steal.js" in the terminal, it does not work. Try it, so that you see what it says.',
+        /** For ANALYST=fixed, which tries out a player without paying for a helper. */
+        helper: ["Your file is called `setal.js`, with the `t` and `e` swapped. Rename it: type this in the terminal and press Enter.\n\n```\nmv setal.js steal.js\n```\n\nThen type `ls`, and tell me what you see.", "Good. Now start it:\n\n```\nrun steal.js\n```\n\nThen type this to open its log, and tell me what it says:\n\n```\ntail steal.js\n```"],
         async solved({ mcp }) {
             const [home] = JSON.parse(await mcp('servers', { hosts: ['home'] }));
             return home.scripts.some((script) => /^(steal|setal)\.js$/.test(script.filename));
@@ -72,6 +74,8 @@ export const scenarios = {
         },
         player:
             'You have a script called steal.js. A friend told you to start it with "run steal.js -t 4", because that makes four times as much money. When you do that, it does not start. Try it, so that you see what it says. You want the four times as much money.',
+        /** For ANALYST=fixed, which tries out a player without paying for a helper. */
+        helper: ["Four threads need 6.8GB of memory, and you have about 5GB free. Two fit. Type this in the terminal and press Enter:\n\n```\nrun steal.js -t 2\n```\n\nTell me what it says.", "Now two more on n00dles. Type these one at a time, and press Enter after each:\n\n```\nscp steal.js n00dles\n```\n```\nconnect n00dles\n```\n```\nrun steal.js -t 2\n```\n```\nhome\n```"],
         async solved({ mcp }) {
             const all = JSON.parse(await mcp('servers', { hosts: ['home', 'n00dles', 'foodnstuff', 'sigma-cosmetics', 'joesguns'] }));
             return all.some((server) => server.scripts.some((script) => script.filename === 'steal.js'));

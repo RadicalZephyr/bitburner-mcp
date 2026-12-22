@@ -30,7 +30,11 @@ try {
     await mcp('write_file', { path: 'steal.js', content: SCRIPT });
     await terminal('run steal.js');
     await page.locator('#terminal-input').fill('run stea');
-    await check('Terminal', /^Page: Terminal$/m, /Running script with 1 thread/, /not entered: run stea$/);
+    await check('Terminal', /^Page: Terminal$/m, /Running script with 1 thread/, /^Input line: "run stea", not entered yet, and the cursor is in it$/m);
+
+    await page.locator('#terminal-input').fill('');
+    await page.locator('#terminal-input').blur();
+    await check('Terminal, clicked away', /^Input line: empty, and the cursor is not in it/m);
 
     await terminal('tail steal.js');
     await terminal('nano steal.js');

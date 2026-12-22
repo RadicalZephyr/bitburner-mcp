@@ -46,10 +46,15 @@ NVIDIA card:
 podman run -d --rm --name playtest-ollama --device nvidia.com/gpu=all \
     --security-opt label=disable -p 127.0.0.1:12990:11434 \
     -v playtest-ollama:/root/.ollama docker.io/ollama/ollama
-podman exec playtest-ollama ollama pull gemma3:4b
-BEGINNER=gemma3:4b node playtest/run.mjs name
+podman exec playtest-ollama ollama pull llama3.1:8b
+BEGINNER=llama3.1:8b node playtest/run.mjs name
 podman stop playtest-ollama
 ```
+
+`ANALYST=fixed` tries out a player with messages that are always the same, for
+`name` and `ram`. It only costs the clicking, so do it first with a new model.
+With Gemma 3 4B, the player never typed anything, and the playtest said nothing
+about our tools.
 
 `beginner.jsonl` in the results has what it decided and saw. `OLLAMA` is the
 address, if yours is somewhere else.

@@ -24,18 +24,19 @@ export const HANDS_PROMPT = `You are the hands and eyes of a person who plays th
 - Only say what you see. Never explain, advise, or guess at the reason for something.
 - The game is already open. Never go to another page.`;
 
-const DO = 'do something in the game';
-const WAIT = 'wait a few minutes';
 const object = (properties) => ({ type: 'object', properties, required: Object.keys(properties) });
-/** Apart, because small models say that they type, and then not what. */
-const ACTION = {
-    how: { type: 'string', enum: ['I click on', 'I type this and press Enter:', 'I change this in the script:', 'I look at'] },
-    what: { type: 'string', minLength: 1 },
-};
-const FIRST = object(ACTION);
-const NEXT = object({
-    next: { type: 'string', enum: [DO, 'write to the helper', WAIT] },
-    ...ACTION,
+/** `how` and `what` apart, because small models say that they type, and not what. */
+const PLAN = object({
+    steps: {
+        type: 'array',
+        minItems: 1,
+        maxItems: MAX_STEPS,
+        items: object({
+            how: { type: 'string', enum: ['I click on', 'I type this and press Enter:', 'I change this in the script:', 'I look at'] },
+            what: { type: 'string', minLength: 1 },
+        }),
+    },
+    then_wait_a_few_minutes: { type: 'boolean' },
 });
 const CHAT = object({
     message: { type: 'string' },
@@ -63,27 +64,18 @@ export class Beginner {
 
     /** What it writes after reading a message, and doing something about it. */
     async say(message) {
-        let waits = false;
         if (this.#memory.length === 0) {
             await this.#act('I look at the screen.');
         } else {
             this.#remember('user', `The helper wrote:\n\n${message}`);
         }
-        // Given the choice, small models write that they did it, and didn't.
-        const first = await this.#think(
-            'What is the first thing you do in the game now? Only one thing. In `what`, only the name of what you click on, or the exact text that you type.',
-            FIRST,
+        // All at once, and before it writes. Asked after every step, small
+        // models stop at the first, and write that they did the rest.
+        const { steps, then_wait_a_few_minutes: waits } = await this.#think(
+            'What do you do in the game now? List the steps, in order. In `what`, only the name of what you click on, or the exact text that you type. Only wait if the helper said that something takes minutes.',
+            PLAN,
         );
-        await this.#act(`${first.how} ${first.what}`);
-        for (let i = 1; i < MAX_STEPS; i++) {
-            const { next, how, what } = await this.#think(
-                "What next? Do one more thing in the game that the helper asked for and you haven't done yet. Or write to the helper, if you did it all, are stuck or have a question. Or wait, if the helper said that something takes minutes.",
-                NEXT,
-            );
-            waits = next === WAIT;
-            if (next !== DO) break;
-            await this.#act(`${how} ${what}`);
-        }
+        for (const { how, what } of steps) await this.#act(`${how} ${what}`);
         const { message: text, state } = await this.#think(
             'Write your next chat message to the helper: one to three short sentences, only what this person would type. You did only what is above, and saw only what is above. Say what you saw, or what confuses you. Your problem is only solved if you saw that for yourself.',
             CHAT,
