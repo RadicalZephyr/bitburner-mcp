@@ -15,7 +15,7 @@ Two pieces, two languages.
 MCP client --stdio--> mcp-server (Rust, on the host) <--websocket-- mcp.js (TypeScript, inside Bitburner)
 ```
 
-- `ingame/` builds `dist/mcp.js`, a single-file Netscript script. It runs
+- `ingame/` builds `dist/mcp/mcp.js`, a single-file Netscript script. It runs
   inside the game page and dials out to the MCP server.
 - `mcp-server/` builds `bitburner-mcp`. An MCP client spawns it and talks
   MCP over stdio; it accepts the game's websocket.
@@ -65,7 +65,7 @@ Read from `bitburner-src` at `v3.0.1`; file paths are in `CLAUDE.md`.
 cd ingame && npm install && npm run build
 ```
 
-Output is `ingame/dist/mcp.js`. `npm run typecheck` runs tsc against the
+Output is `ingame/dist/mcp/mcp.js`. `npm run typecheck` runs tsc against the
 copied `NetscriptDefinitions.d.ts`, and `npm test` runs the tests.
 
 `mcp-server/` is plain cargo:
@@ -82,9 +82,9 @@ cd mcp-server && cargo build --release
    `claude mcp add bitburner -- /path/to/bitburner-mcp`. It listens for
    the game on `127.0.0.1:12526` (`BITBURNER_MCP_BIND` overrides) and
    logs to stderr.
-2. Get `mcp.js` into the game: `bitburner-filesync` pointed at
-   `ingame/dist`, or paste it into the in-game editor.
-3. `run mcp.js` in the game terminal. It connects, and reconnects every
+2. Get `mcp/mcp.js` into the game: `bitburner-filesync` pointed at
+   `ingame/dist`, or paste it into the in-game editor under that name.
+3. `run mcp/mcp.js` in the game terminal. It connects, and reconnects every
    5s if the MCP server goes away. Kill the script to stop.
 
 To smoke test the MCP server without a client, run it in a terminal and

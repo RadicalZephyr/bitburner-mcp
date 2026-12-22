@@ -8,7 +8,9 @@ export default defineConfig({
         lib: {
             entry: 'src/main.ts',
             formats: ['es'],
-            fileName: () => 'mcp.js',
+            // Everything we put in a save goes under mcp/, clear of the
+            // player's own scripts.
+            fileName: () => 'mcp/mcp.js',
         },
         // Readable in the in-game editor. RAM is charged per identifier
         // referenced, not per byte, so minifying buys nothing.

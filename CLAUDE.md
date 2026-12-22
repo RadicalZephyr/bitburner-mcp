@@ -14,7 +14,7 @@ Each half is built from its own directory. There is no root build.
 
 `ingame/` (Node 22, pinned in `ingame/mise.toml`):
 
-- `npm install` once, then `npm run build` produces `dist/mcp.js` (Vite 8 on rolldown, one ES module)
+- `npm install` once, then `npm run build` produces `dist/mcp/mcp.js` (Vite 8 on rolldown, one ES module)
 - `npm run watch` rebuilds on change
 - `npm test` runs `test/` with `node --test`, straight from TypeScript. Imports need their `.ts` extension, and only syntax that can be erased works
 - `npm run typecheck` runs `tsc --noEmit` on `src/` and `test/`; neither Vite nor the tests type-check
@@ -46,8 +46,8 @@ MCP client, stdio (newline-delimited JSON-RPC), MCP server, websocket (one JSON 
 The reference is `../bitburner-src` checked out at the `v3.0.1` tag, the version the game runs. Its `dev` branch pre-bumps `package.json` to the next version, so the number there is not a release. Verify there rather than from memory when something looks off.
 
 - **No overlapping Netscript calls.** `checkEnvFlags` in `src/Netscript/NetscriptHelpers.tsx` runs on every `ns` call and kills the script if another async `ns` call is still pending. `asleep` is exempt and never marks itself as running, which is why `main` parks on `ns.asleep` or plain promises while the websocket handlers do the work. So every `ns` call except `asleep`, `ns.print` included, goes through the one queue `main` makes (`ingame/src/queue.ts`). It outlives connections, because a call from the last one may still be running.
-- **Static RAM.** `src/Script/RamCalculations.ts` walks the bundle's AST: every referenced `ns.*` function adds its cost (`src/Netscript/RamCostGenerator.ts`), and the identifiers `window` and `document` add 25GB each. Keep them out of the bundle, dependencies included. It goes by name alone, so a local variable called `run` costs 1GB. Check the cost with `mem mcp.js` in the game or the Remote File API's `calculateRam`.
-- **One file.** The game loads a script as a single blob-URL ES module on the main thread (`src/NetscriptJSEvaluator.ts`). The build must emit exactly `dist/mcp.js`: no chunks, no dynamic imports. The entry point contract is `export async function main(ns)`.
+- **Static RAM.** `src/Script/RamCalculations.ts` walks the bundle's AST: every referenced `ns.*` function adds its cost (`src/Netscript/RamCostGenerator.ts`), and the identifiers `window` and `document` add 25GB each. Keep them out of the bundle, dependencies included. It goes by name alone, so a local variable called `run` costs 1GB. Check the cost with `mem mcp/mcp.js` in the game or the Remote File API's `calculateRam`.
+- **One file.** The game loads a script as a single blob-URL ES module on the main thread (`src/NetscriptJSEvaluator.ts`). The build must emit exactly `dist/mcp/mcp.js`: no chunks, no dynamic imports. The entry point contract is `export async function main(ns)`.
 - **Kill semantics.** Killing the script runs the `ns.atExit` handler (which closes the socket) and makes the next `ns` call throw `ScriptDeath` (`src/Netscript/ScriptDeath.ts`). A catch-all around `ns` calls in a tool handler must rethrow it, or the script turns into a zombie that keeps answering requests.
 - **Types.** `@ns` resolves to `ingame/NetscriptDefinitions.d.ts`, the definition file the running game serves through the RFA `getDefinitionFile` method. Refresh it from the game when the game updates. It should be byte-identical to `src/ScriptEditor/NetscriptDefinitions.d.ts` at the matching tag; never copy it from `dev`, which is ahead of the release. It is excluded from prettier.
 - **Target.** Electron 41 is Chromium 146, so `build.target` is `esnext` and nothing is downlevelled. Vite 8 bundles with rolldown and transforms with oxc: the config keys are `build.rolldownOptions` and `oxc`, not `rollupOptions` and `esbuild`.
@@ -55,7 +55,7 @@ The reference is `../bitburner-src` checked out at the `v3.0.1` tag, the version
 ## Neighbouring repos
 
 - `../bitburner-src`: game source. Entry points worth knowing: `src/RemoteFileAPI/` (the outbound-websocket precedent and the file-push protocol on port 12525) and `electron/` (window preferences and the preload, which is why the page has no Node access).
-- `../bitburner-scripts`: the user's own game scripts. Its `bitburner-filesync` config pushes `dist/` into the game over port 12525; pointing it at `ingame/dist` is the quickest way to load `mcp.js`.
+- `../bitburner-scripts`: the user's own game scripts. Its `bitburner-filesync` config pushes `dist/` into the game over port 12525; pointing it at `ingame/dist` is the quickest way to load `mcp/mcp.js`.
 
 ## Conventions
 

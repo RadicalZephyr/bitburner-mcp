@@ -6,7 +6,7 @@ import { gameTools } from './tools/index.ts';
 
 /**
  * Where the host-side MCP server listens. Override with the first script
- * argument: `run mcp.js ws://localhost:12526`.
+ * argument: `run mcp/mcp.js ws://localhost:12526`.
  */
 const DEFAULT_URL = 'ws://localhost:12526';
 
@@ -15,9 +15,9 @@ const RECONNECT_MS = 5_000;
 
 const GOODBYES = {
     outdated:
-        'ERROR: mcp.js is a different version from the MCP server. Update it and run it again.',
+        'ERROR: mcp/mcp.js is a different version from the MCP server. Update it and run it again.',
     replaced:
-        'WARN: another mcp.js connected to the MCP server, so this one is stopping.',
+        'WARN: another mcp/mcp.js connected to the MCP server, so this one is stopping.',
 };
 
 export async function main(ns: NS): Promise<void> {
