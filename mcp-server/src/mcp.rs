@@ -11,8 +11,9 @@ use rmcp::{RoleServer, ServerHandler, ServiceExt};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::catalog::{Catalog, RunsIn, Session};
+use crate::catalog::{Catalog, RunsIn, Session, Tier};
 use crate::game::Game;
+use crate::sync::{self, Sync};
 use crate::{guide, scripts_folder};
 
 /// Serve MCP over a byte stream until the client closes it, with
@@ -22,9 +23,14 @@ where
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
 {
+    // It writes files, so it takes a writer.
+    let may_sync = session.sync && session.tier >= Tier::Writer;
+    let folder = session.scripts.clone().filter(|_| may_sync);
+    let sync = folder.map(Sync::new);
     let server = McpServer {
         catalog: Catalog::load(&session)?,
         game,
+        sync,
         session,
     };
     let running = match server.serve((reader, writer)).await {
@@ -40,6 +46,7 @@ where
 struct McpServer {
     catalog: Catalog,
     game: Game,
+    sync: Option<Sync>,
     session: Session,
 }
 
@@ -77,10 +84,13 @@ impl ServerHandler for McpServer {
             env!("CARGO_PKG_NAME"),
             env!("CARGO_PKG_VERSION"),
         ));
-        if self.session.late_game {
+        let guide = (!self.session.late_game).then_some(guide::INSTRUCTIONS);
+        let sync = self.sync.as_ref().map(|_| sync::INSTRUCTIONS);
+        let instructions: Vec<_> = guide.into_iter().chain(sync).collect();
+        if instructions.is_empty() {
             config
         } else {
-            config.with_instructions(guide::INSTRUCTIONS)
+            config.with_instructions(instructions.join("\n\n"))
         }
     }
 
@@ -131,15 +141,19 @@ impl ServerHandler for McpServer {
         if let Err(err) = entry.check(&args) {
             return Ok(CallToolResult::error(vec![ContentBlock::text(err.to_string())]).into());
         }
+        let mut note = None;
         let answer = match entry.runs_in {
             RunsIn::Game => {
+                if let Some(sync) = &self.sync {
+                    note = sync.run(&self.game).await;
+                }
                 let args = Value::Object(args);
                 let answer = self.game.call(&request.name, args).await;
                 answer.map_err(|err| err.to_string())
             }
             RunsIn::Daemon => self.run_here(&request.name, &args).await,
         };
-        let result = match answer {
+        let mut result = match answer {
             // Text goes as it is. As JSON, a file would be full of escapes.
             Ok(Value::String(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
@@ -147,6 +161,7 @@ impl ServerHandler for McpServer {
             // the text to the user.
             Err(err) => CallToolResult::error(vec![ContentBlock::text(err)]),
         };
+        result.content.extend(note.map(ContentBlock::text));
         Ok(result.into())
     }
 }

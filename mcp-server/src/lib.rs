@@ -18,6 +18,7 @@ mod protocol;
 mod script;
 mod scripts_folder;
 mod shim;
+mod sync;
 
 pub use crate::catalog::{Session, Tier};
 pub use crate::daemon::{DaemonOptions, daemon};

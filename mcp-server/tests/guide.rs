@@ -49,6 +49,7 @@ async fn start(tier: Tier, late_game: bool) -> (Daemon, Client) {
         tier,
         late_game,
         scripts: Some(".".into()),
+        ..Session::default()
     };
     let client = Client::spawn_with(daemon.addr, session, || Ok(()));
     (daemon, client)

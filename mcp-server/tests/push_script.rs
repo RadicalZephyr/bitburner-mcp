@@ -2,27 +2,13 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use bitburner_mcp::{Session, Tier};
 use serde_json::{Value, json};
 
-use common::{Client, Daemon, FakeGame, error_text, meta, options, result_value};
-
-/// A fresh folder. The name needs escaping on its way to the daemon.
-fn folder(name: &str) -> PathBuf {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let _ = std::fs::remove_dir_all(&root);
-    let scripts = root.join("my scripts & notes=ü");
-    std::fs::create_dir_all(scripts.join("lib")).expect("a folder");
-    std::fs::write(root.join("secret.js"), "secret").expect("a file");
-    std::fs::write(scripts.join("hack.js"), "hack()\n").expect("a file");
-    std::fs::write(scripts.join("lib/net.js"), "\"net\"").expect("a file");
-    std::fs::write(scripts.join("photo.png"), "png").expect("a file");
-    std::fs::write(scripts.join("binary.js"), [0xff, 0xfe]).expect("a file");
-    scripts
-}
+use common::{Client, Daemon, FakeGame, error_text, folder, meta, options, result_value};
 
 async fn start(tier: Tier, scripts: Option<PathBuf>) -> (Daemon, FakeGame, Client) {
     let daemon = Daemon::start(options()).await;

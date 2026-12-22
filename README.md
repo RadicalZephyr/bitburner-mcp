@@ -98,6 +98,11 @@ that order.
    a file from there into the game, so the model doesn't have to send its
    text. It reads nothing outside that folder.
 
+   Add `--sync` as well to skip that step: whatever changed in the folder
+   is copied into the game before each of the model's calls. The folder
+   always wins, so an edit made in the game's own editor gets lost, and
+   nothing is ever deleted from the game.
+
    Every tier has the guide, which is the game's own docs. It assumes a new
    player, and leaves out what comes later in the game. If you've been
    there, add `--late-game` for the rest of it.

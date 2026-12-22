@@ -125,7 +125,9 @@ impl Game {
     /// Run a tool in the game. Never retried, because a call that failed may
     /// still have happened.
     pub(crate) async fn call(&self, tool: &str, args: Value) -> Result<Value, CallError> {
-        let (id, answer) = self.start_call_in_grace(tool, args).await?;
+        let (id, answer) = self
+            .when_ready(|| self.start_call(tool, args.clone()))
+            .await?;
         match timeout(self.call_timeout, answer).await {
             Ok(Ok(answer)) => answer.map_err(CallError::Failed),
             Ok(Err(_)) => Err(CallError::Dropped {
@@ -143,26 +145,37 @@ impl Game {
         }
     }
 
-    /// Start a call, waiting for a game first if there's likely to be one soon:
-    /// we've only just started, or one is updating itself.
-    async fn start_call_in_grace(
+    /// The current game's connection id, which changes when it reconnects.
+    pub(crate) async fn connected(&self) -> Result<u64, CallError> {
+        self.when_ready(|| {
+            let state = self.lock();
+            match &state.status {
+                Status::Connected(connection) => Ok(connection.id),
+                Status::Disconnected => Err(state.why_not()),
+            }
+        })
+        .await
+    }
+
+    /// Try something that needs a game, waiting for one first if there's likely
+    /// to be one soon: we've only just started, or one is updating itself.
+    async fn when_ready<T>(
         &self,
-        tool: &str,
-        args: Value,
-    ) -> Result<(u64, oneshot::Receiver<Answer>), CallError> {
+        attempt: impl Fn() -> Result<T, CallError>,
+    ) -> Result<T, CallError> {
         let update_ends = Instant::now() + UPDATE_WAIT;
         loop {
             // Listen before looking, or a game could arrive in between.
             let mut arrival = std::pin::pin!(self.arrival.notified());
             arrival.as_mut().enable();
-            match self.start_call(tool, args.clone()) {
+            match attempt() {
                 Err(CallError::NotConnected) if Instant::now() < self.grace_ends => {
                     let _ = timeout_at(self.grace_ends, arrival).await;
                 }
                 Err(CallError::Updating) if Instant::now() < update_ends => {
                     let _ = timeout_at(update_ends, arrival).await;
                 }
-                started => return started,
+                done => return done,
             }
         }
     }
@@ -176,16 +189,7 @@ impl Game {
         let id = state.take_id();
         let connection = match &mut state.status {
             Status::Connected(connection) => connection,
-            Status::Disconnected => {
-                return Err(match &state.updating {
-                    None => CallError::NotConnected,
-                    Some(Updating { problem: None, .. }) => CallError::Updating,
-                    Some(Updating {
-                        problem: Some(problem),
-                        ..
-                    }) => CallError::CannotUpdate(problem.clone()),
-                });
-            }
+            Status::Disconnected => return Err(state.why_not()),
         };
         let (tx, rx) = oneshot::channel();
         connection.pending.insert(id, tx);
@@ -288,6 +292,18 @@ impl Game {
 }
 
 impl State {
+    /// Why there's no game to call.
+    fn why_not(&self) -> CallError {
+        match &self.updating {
+            None => CallError::NotConnected,
+            Some(Updating { problem: None, .. }) => CallError::Updating,
+            Some(Updating {
+                problem: Some(problem),
+                ..
+            }) => CallError::CannotUpdate(problem.clone()),
+        }
+    }
+
     fn take_id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;

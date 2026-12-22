@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
-use bitburner_mcp::{DaemonOptions, GameScript, Session};
+use bitburner_mcp::{DaemonOptions, GameScript, Session, Tier};
 use tokio::net::TcpListener;
 
 /// The one port we use: the game and the shims both dial it. Override with
@@ -64,11 +64,19 @@ fn session(args: &[String]) -> Result<Session> {
                 let folder = args.next().context("--scripts needs a folder")?;
                 session.scripts = Some(scripts_folder(folder)?);
             }
+            "--sync" => session.sync = true,
             _ => bail!(
-                "unknown option {arg}; expected --tier, --late-game, --scripts, daemon or restart"
+                "unknown option {arg}; expected --tier, --late-game, --scripts, --sync, \
+                 daemon or restart"
             ),
         }
     }
+    // Neither an analyst nor someone without a folder has anything to sync, and
+    // leaving it at that would look like it works.
+    ensure!(
+        !session.sync || (session.scripts.is_some() && session.tier >= Tier::Writer),
+        "--sync needs --scripts, and --tier writer or player"
+    );
     Ok(session)
 }
 

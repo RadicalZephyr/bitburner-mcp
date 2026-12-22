@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bitburner_mcp::{DaemonOptions, GameScript, Session, Tier};
@@ -308,4 +309,18 @@ pub fn result_text(response: &Value) -> &str {
 /// A tool result that isn't text.
 pub fn result_value(response: &Value) -> Value {
     serde_json::from_str(result_text(response)).expect("the game's value as JSON")
+}
+
+/// A fresh scripts folder. The name needs escaping on its way to the daemon.
+pub fn folder(name: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&root);
+    let scripts = root.join("my scripts & notes=ü");
+    std::fs::create_dir_all(scripts.join("lib")).expect("a folder");
+    std::fs::write(root.join("secret.js"), "secret").expect("a file");
+    std::fs::write(scripts.join("hack.js"), "hack()\n").expect("a file");
+    std::fs::write(scripts.join("lib/net.js"), "\"net\"").expect("a file");
+    std::fs::write(scripts.join("photo.png"), "png").expect("a file");
+    std::fs::write(scripts.join("binary.js"), [0xff, 0xfe]).expect("a file");
+    scripts
 }

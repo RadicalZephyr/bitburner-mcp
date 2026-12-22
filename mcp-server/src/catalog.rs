@@ -57,8 +57,11 @@ pub struct Session {
     pub tier: Tier,
     /// Whether the player knows the whole game, so there's nothing to give away.
     pub late_game: bool,
-    /// The one folder on this computer that `push_script` may read.
+    /// The one folder on this computer that we may read, to copy scripts from.
     pub scripts: Option<PathBuf>,
+    /// Whether to copy what changed in that folder before every call to the
+    /// game, instead of having `push_script`.
+    pub sync: bool,
 }
 
 impl Session {
@@ -70,6 +73,9 @@ impl Session {
                 "&scripts={}",
                 utf8_percent_encode(scripts, NON_ALPHANUMERIC)
             );
+        }
+        if self.sync {
+            query += "&sync=true";
         }
         Ok(query)
     }
@@ -84,6 +90,7 @@ impl Session {
                     let scripts = percent_decode_str(scripts).decode_utf8()?;
                     session.scripts = Some(PathBuf::from(&*scripts));
                 }
+                Some(("sync", sync)) => session.sync = sync.parse()?,
                 _ => bail!("unknown setting {pair}"),
             }
         }
@@ -104,6 +111,7 @@ pub(crate) enum RunsIn {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Needs {
+    /// And no sync, which does the same without being asked.
     ScriptsFolder,
 }
 
@@ -191,7 +199,7 @@ impl Catalog {
                 .with_context(|| format!("the inputSchema of {}", tool.name))?;
             let usable = match definition.needs {
                 None => true,
-                Some(Needs::ScriptsFolder) => session.scripts.is_some(),
+                Some(Needs::ScriptsFolder) => session.scripts.is_some() && !session.sync,
             };
             if definition.tier <= session.tier && usable {
                 entries.push(Entry {
