@@ -185,6 +185,8 @@ async fn nothing_a_new_player_gets_looks_ahead() {
                 let answers = json!({"programming": programming, "scripts": scripts});
                 let advice = client.call("play_style", answers.clone()).await;
                 received.push((answers.to_string(), advice.to_string()));
+                let later = client.call("play_style", json!({})).await;
+                received.push((answers.to_string(), later.to_string()));
             }
         }
 

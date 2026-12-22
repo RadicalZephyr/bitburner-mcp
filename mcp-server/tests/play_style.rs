@@ -43,10 +43,14 @@ async fn asks_first_and_then_remembers() {
 
     // Another session, and then another daemon.
     let mut other = Client::spawn(daemon.addr);
-    assert_eq!(play_style(&mut other, json!({})).await, advice);
+    let remembered = play_style(&mut other, json!({})).await;
+    assert!(remembered.ends_with(&advice), "{remembered}");
+    // It may be out of date, and only the model knows what they said since.
+    assert!(remembered.starts_with("Saved from"), "{remembered}");
+    assert!(!advice.contains("Saved from"), "{advice}");
     let daemon = daemon.restart(options()).await;
     let mut later = Client::spawn(daemon.addr);
-    assert_eq!(play_style(&mut later, json!({})).await, advice);
+    assert_eq!(play_style(&mut later, json!({})).await, remembered);
 }
 
 #[tokio::test]

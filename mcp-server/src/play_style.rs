@@ -54,8 +54,31 @@ pub(crate) async fn play_style(folder: &Path, args: &Value) -> Result<String> {
         save(folder, style)
             .await
             .context("The answers couldn't be saved.")?;
+        return Ok(advice(style));
     }
-    Ok(advice(style))
+    Ok(match remembered(style) {
+        Some(before) => format!("{before}\n\n{}", advice(style)),
+        None => advice(style),
+    })
+}
+
+/// What they said another time. People say things like this before a model looks
+/// here, and it has to notice when that's different.
+fn remembered(style: PlayStyle) -> Option<String> {
+    let programming = match style.programming? {
+        Programming::Never => "they've never programmed",
+        Programming::ALittle => "they've programmed a little",
+        Programming::Comfortable => "they're comfortable with programming",
+    };
+    let scripts = match style.scripts? {
+        Scripts::TeachMe => "want to learn to write scripts themselves",
+        Scripts::Together => "want to write scripts together with you",
+        Scripts::WriteThem => "want scripts written for them",
+    };
+    Some(format!(
+        "Saved from an earlier conversation: {programming}, and {scripts}. If they've said \
+         anything different in this one, call `play_style` again with that before you go on."
+    ))
 }
 
 /// Without a file that makes sense, we just ask again.
