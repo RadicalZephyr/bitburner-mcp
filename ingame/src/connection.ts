@@ -1,8 +1,13 @@
 /**
  * A tool's in-game half. What it returns has to survive JSON. Calls can
  * overlap, so it has to queue its own `ns` calls.
+ *
+ * @param signal - Aborts when nobody is waiting any more, for slow tools
  */
-export type Tool = (args: Record<string, unknown>) => unknown;
+export type Tool = (
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+) => unknown;
 
 /**
  * Why a connection is over. After `closed` we reconnect. After `replaced` we
@@ -46,6 +51,7 @@ type ToGame =
     | { type: 'welcome' }
     | { type: 'outdated'; version: string; script: string }
     | { type: 'replaced' }
+    | { type: 'cancel'; id: number }
     | {
           type: 'call';
           id: number;
@@ -71,6 +77,8 @@ type ErrorCode = 'unknown_tool' | 'failed';
 export function converse(socket: Socket, options: Options): Promise<Ending> {
     const { version, tools, update, log } = options;
     let ending: Ending = 'closed';
+    /** The calls we're working on, by id. */
+    const active = new Map<number, AbortController>();
 
     const send = (frame: FromGame) => socket.send(JSON.stringify(frame));
 
@@ -81,8 +89,10 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
             send({ type: 'error', id, code: 'unknown_tool', message });
             return;
         }
+        const cancel = new AbortController();
+        active.set(id, cancel);
         try {
-            const value = await tool({ ...args });
+            const value = await tool({ ...args }, cancel.signal);
             send({ type: 'result', id, value });
         } catch (thrown) {
             if (isScriptDeath(thrown)) {
@@ -92,12 +102,16 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
             }
             const message = describe(thrown);
             send({ type: 'error', id, code: 'failed', message });
+        } finally {
+            active.delete(id);
         }
     }
 
     const ended = new Promise<Ending>((resolve) => {
         socket.onopen = () => send({ type: 'hello', version });
         socket.onclose = () => {
+            // Nobody can get an answer any more.
+            for (const cancel of active.values()) cancel.abort();
             resolve(ending);
         };
         socket.onmessage = (event: MessageEvent<string>) => {
@@ -113,6 +127,9 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
                         log(`ERROR: update failed: ${message}`);
                         send({ type: 'update_failed', message });
                     }).catch(() => socket.close());
+                    break;
+                case 'cancel':
+                    active.get(frame.id)?.abort();
                     break;
                 case 'replaced':
                     ending = 'replaced';

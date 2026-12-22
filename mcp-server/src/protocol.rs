@@ -49,4 +49,8 @@ pub(crate) enum ToGame {
         tool: String,
         args: Value,
     },
+    /// Nobody wants the answer to a slow call any more.
+    Cancel {
+        id: u64,
+    },
 }

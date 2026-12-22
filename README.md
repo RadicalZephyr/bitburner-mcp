@@ -121,7 +121,9 @@ so until there is.
 
 So after changing something, `mise run deploy` is all it takes: it builds
 both halves and restarts the daemon behind every open session, and the
-game updates itself.
+game updates itself. While a session is in the middle of `watch` or
+`wait_until`, it refuses, because it would cut that off. `--force` does it
+anyway.
 
 To smoke test the MCP server without a client, run it in a terminal and
 type `{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers

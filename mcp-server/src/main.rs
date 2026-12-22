@@ -39,7 +39,12 @@ async fn run() -> Result<()> {
     match args.first().map(String::as_str) {
         Some("daemon") => daemon(&bind).await,
         Some("restart") => {
-            bitburner_mcp::stop(&bind).await?;
+            let force = match &args[1..] {
+                [] => false,
+                [option] if option == "--force" => true,
+                _ => bail!("restart only takes --force"),
+            };
+            bitburner_mcp::stop(&bind, force).await?;
             start_daemon(&exe)?;
             println!("restarted; the log is {}", log_path().display());
             Ok(())

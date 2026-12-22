@@ -113,6 +113,51 @@
   },
   {
     "tier": "analyst",
+    "may_take_seconds": 1500,
+    "name": "wait_until",
+    "description": "Wait for something to happen in the running Bitburner game, and answer as soon as it does. Give one or more conditions: any one of them is enough. `happened` has the ones that were met, and is empty if the time ran out first. `now` has the values at that moment. Use this instead of checking again and again. Some clients move a call that takes more than about two minutes to the background and tell you when it's done, so you can do other things in the meantime. This runs a script on home that needs 2.2GB of free RAM until it's done.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "cash_above": {
+          "type": "number",
+          "description": "The player has at least this much money"
+        },
+        "hacking_above": {
+          "type": "number",
+          "description": "The player's hacking level is at least this"
+        },
+        "host": {
+          "type": "string",
+          "description": "The server that `money_above` and `security_below` are about"
+        },
+        "money_above": {
+          "type": "number",
+          "description": "The server has at least this much money"
+        },
+        "security_below": {
+          "type": "number",
+          "description": "The server's security level is this or lower"
+        },
+        "pid_ends": {
+          "type": "number",
+          "description": "The script with this pid has ended"
+        },
+        "max_minutes": {
+          "type": "number",
+          "description": "How long to wait at most. 10 if you leave it out, and 25 is the limit"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Wait until something happens",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
     "name": "script_log",
     "description": "Read what a script in the running Bitburner game has written to its log, by its `pid`, which `servers` lists. Works for a script that's running on any server, and for one that ended recently, unless it was started as temporary. The log has what the script wrote with `ns.print`, and by default what each `ns` call did. Text from `ns.tprint` only goes to the terminal.",
     "inputSchema": {

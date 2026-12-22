@@ -31,14 +31,15 @@ export interface Result {
  *
  * @param file - Where the code goes; every run overwrites it
  * @param code - The body of an async function, with `ns` in scope
- * @param extraMs - Time it may take on top of the usual, which the tool also
- * needs `may_take_seconds` in `tools.json` for
+ * @param options - For slow tools: `extraMs` is time it may take on top of the
+ * usual, which the tool also needs `may_take_seconds` in `tools.json` for, and
+ * `signal` stops it early
  * @throws If it doesn't start, throws, dies or takes too long, with the reason
  */
 export type Runner = (
     file: string,
     code: string,
-    extraMs?: number,
+    options?: { extraMs?: number; signal?: AbortSignal | undefined },
 ) => Promise<Result>;
 
 /** How a script ended. Exactly one of the first three is there. */
@@ -90,16 +91,28 @@ export function createRunner(
         return pid;
     }
 
-    return async (file, code, extraMs = 0) => {
+    return async (file, code, { extraMs = 0, signal } = {}) => {
         const limitMs = usualMs + extraMs;
         const id = `${Date.now()}-${Math.random()}`;
         const outcome = new Promise<Outcome>((resolve) =>
             waiting.set(id, resolve),
         );
         let pid: number | undefined;
+        const stop = () => {
+            const started = pid;
+            if (started === undefined) return;
+            // This only fails if we're dead, and then it's stopped already.
+            queue(() => scripts.stop(started)).catch(() => undefined);
+        };
         try {
-            const started = await queue(() => start(id, file, code));
+            const started = await queue(() => {
+                if (signal?.aborted) throw new Error('The call was cancelled.');
+                return start(id, file, code);
+            });
             pid = started;
+            signal?.addEventListener('abort', stop);
+            // It could have been cancelled while the script was starting.
+            if (signal?.aborted) stop();
             let ended = await within(limitMs, outcome);
             const late = ended === undefined;
             if (late) {
@@ -108,6 +121,7 @@ export function createRunner(
             }
             return report(ended ?? { died: true, logs: [] }, late, limitMs);
         } finally {
+            signal?.removeEventListener('abort', stop);
             waiting.delete(id);
             if (pid !== undefined) running.delete(pid);
         }

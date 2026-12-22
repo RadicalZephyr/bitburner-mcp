@@ -218,6 +218,7 @@ fn each_tier_has_the_tools_it_promises() {
             "player",
             "servers",
             "watch",
+            "wait_until",
             "script_log",
             "list_files",
             "read_file",

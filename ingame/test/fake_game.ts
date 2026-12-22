@@ -6,6 +6,7 @@ export interface FakeServer {
     next?: string[];
     level?: number;
     money?: number;
+    security?: number;
     /** Has none of the numbers, like some kinds of server. */
     odd?: boolean;
     /** Takes no files and runs nothing. */
@@ -113,6 +114,7 @@ function serverCalls(
     disks: Map<string, Map<string, string>>,
     launch: Launch,
     sources: Record<string, number>,
+    levels: { hacking: number },
 ) {
     const find = (name: string) => {
         script.enter();
@@ -127,6 +129,10 @@ function serverCalls(
     return {
         pid,
         ramOverride: () => 2.35,
+        getHackingLevel: () => {
+            script.enter();
+            return levels.hacking;
+        },
         getMoneySources: () => {
             script.enter();
             return { sinceInstall: {}, sinceStart: { ...sources } };
@@ -136,7 +142,8 @@ function serverCalls(
         getServerMoneyAvailable: (name: string) =>
             number(name, (servers[name]?.money ?? 0) + 0.4),
         getServerMaxMoney: (name: string) => number(name, 1000),
-        getServerSecurityLevel: (name: string) => number(name, 5.004),
+        getServerSecurityLevel: (name: string) =>
+            number(name, servers[name]?.security ?? 5.004),
         getServerMinSecurityLevel: (name: string) => number(name, 1),
         getServerRequiredHackingLevel: (name: string) =>
             number(name, servers[name]?.level ?? 0),
@@ -231,6 +238,7 @@ export function fakeGame(
     const started: unknown[][] = [];
     /** Money by where it came from. */
     const sources: Record<string, number> = {};
+    const levels = { hacking: 10 };
     /** Can change, like when the player kills something. */
     const free = { gb: freeGb };
     const claims: number[] = [];
@@ -272,6 +280,7 @@ export function fakeGame(
                         disks,
                         launch,
                         sources,
+                        levels,
                     ),
                 }),
             )
@@ -344,6 +353,7 @@ export function fakeGame(
         disks,
         started,
         sources,
+        levels,
         free,
     };
 }

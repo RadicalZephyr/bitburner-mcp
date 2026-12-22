@@ -200,7 +200,7 @@ async fn the_daemon_exits_once_it_is_idle() {
 async fn stop_ends_the_daemon_and_frees_the_port() {
     let mut daemon = Daemon::start(options()).await;
 
-    bitburner_mcp::stop(&daemon.addr.to_string())
+    bitburner_mcp::stop(&daemon.addr.to_string(), false)
         .await
         .expect("should stop");
 
@@ -216,7 +216,7 @@ async fn stop_ends_the_daemon_and_frees_the_port() {
 async fn stopping_nothing_is_fine() {
     let addr = free_addr().await;
 
-    bitburner_mcp::stop(&addr.to_string())
+    bitburner_mcp::stop(&addr.to_string(), false)
         .await
         .expect("nothing to do");
 }
@@ -345,7 +345,7 @@ async fn shims_started_together_leave_one_daemon_that_outlives_them() {
     Program::start(addr, &temp).list_tools().await;
     assert_eq!(started(), first);
 
-    bitburner_mcp::stop(&addr.to_string())
+    bitburner_mcp::stop(&addr.to_string(), false)
         .await
         .expect("should stop");
 }
@@ -364,7 +364,7 @@ async fn the_program_exits_by_itself_after_losing_a_handshake() {
         )
         .await;
 
-    bitburner_mcp::stop(&addr.to_string())
+    bitburner_mcp::stop(&addr.to_string(), false)
         .await
         .expect("should stop");
 
@@ -389,4 +389,80 @@ async fn an_unknown_tier_is_refused() {
         Err(Error::Http(response)) => assert_eq!(response.status(), 400),
         other => panic!("{:?}", other.map(|_| "let in")),
     }
+}
+
+/// A `watch` that's running, and its call id in the game.
+async fn watching(daemon: &Daemon) -> (FakeGame, Client, u64) {
+    let mut game = FakeGame::connected(daemon.addr).await;
+    let mut client = Client::spawn(daemon.addr);
+    client
+        .send(json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {"name": "watch", "arguments": {}, "_meta": meta()},
+        }))
+        .await;
+    let call = game.receive().await;
+    assert_eq!(call["tool"], "watch");
+    let id = call["id"].as_u64().expect("an id");
+    (game, client, id)
+}
+
+#[tokio::test]
+async fn stopping_waits_for_slow_calls_unless_forced() {
+    let mut daemon = Daemon::start(options()).await;
+    let addr = daemon.addr.to_string();
+    let (_game, mut client, _) = watching(&daemon).await;
+
+    let refused = bitburner_mcp::stop(&addr, false).await;
+    let refused = refused.expect_err("should refuse").to_string();
+    assert!(refused.contains("--force"), "{refused}");
+    // Nothing else is worth waiting for, and nothing broke.
+    assert!(!daemon.task.is_finished());
+
+    bitburner_mcp::stop(&addr, true).await.expect("should stop");
+    (&mut daemon.task).await.unwrap().expect("a clean end");
+    assert_eq!(client.receive().await["id"], 7);
+}
+
+#[tokio::test]
+async fn a_slow_call_that_was_answered_does_not_hold_up_a_restart() {
+    let daemon = Daemon::start(options()).await;
+    let (mut game, mut client, id) = watching(&daemon).await;
+    game.answer(id, json!("done")).await;
+    client.receive().await;
+
+    bitburner_mcp::stop(&daemon.addr.to_string(), false)
+        .await
+        .expect("should stop");
+}
+
+#[tokio::test]
+async fn cancelling_a_slow_call_tells_the_game() {
+    let daemon = Daemon::start(options()).await;
+    let (mut game, mut client, id) = watching(&daemon).await;
+
+    client
+        .send(json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": 7, "_meta": meta()},
+        }))
+        .await;
+
+    assert_eq!(game.receive().await, json!({"type": "cancel", "id": id}));
+    bitburner_mcp::stop(&daemon.addr.to_string(), false)
+        .await
+        .expect("should stop");
+}
+
+#[tokio::test]
+async fn a_client_that_leaves_cancels_its_slow_call() {
+    let daemon = Daemon::start(options()).await;
+    let (mut game, client, id) = watching(&daemon).await;
+
+    client.close().await.expect("a clean end");
+
+    assert_eq!(game.receive().await, json!({"type": "cancel", "id": id}));
 }

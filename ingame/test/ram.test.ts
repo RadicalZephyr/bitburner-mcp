@@ -6,6 +6,7 @@ import { wrap } from '../src/runner.ts';
 import { statusOf } from '../src/script_status.ts';
 import { prepare, start } from '../src/tools/run_script.ts';
 import { detailsOf, SURVEY, totalsOf } from '../src/tools/servers.ts';
+import { waitFor } from '../src/tools/wait_until.ts';
 import { sample } from '../src/tools/watch.ts';
 
 const root = new URL('../', import.meta.url);
@@ -122,5 +123,13 @@ test('watching costs what we say it does', () => {
         'getServerMoneyAvailable', // 0.1
         'getServerSecurityLevel', // 0.1
         'hasRootAccess', // 0.05
+    ]);
+    assert.deepEqual([...charged(wrap(waitFor({}, 1)))].sort(), [
+        'getHackingLevel', // 0.05
+        'getRecentScripts', // 0.2
+        'getServerMoneyAvailable', // 0.1
+        'getServerSecurityLevel', // 0.1
+        'hasRootAccess', // 0.05
+        'isRunning', // 0.1
     ]);
 });

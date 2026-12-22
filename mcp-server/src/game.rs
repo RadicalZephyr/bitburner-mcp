@@ -37,6 +37,34 @@ struct State {
     updating: Option<Updating>,
     /// Used for call ids and connection ids, so neither is ever reused.
     next_id: u64,
+    /// How many calls are waiting that are slow on purpose.
+    slow_calls: usize,
+}
+
+/// A slow call, for as long as someone waits for it. If they stop before it's
+/// answered, the game gets to stop as well.
+struct SlowCall<'a> {
+    game: &'a Game,
+    id: u64,
+}
+
+impl<'a> SlowCall<'a> {
+    fn new(game: &'a Game, id: u64) -> Self {
+        game.lock().slow_calls += 1;
+        Self { game, id }
+    }
+}
+
+impl Drop for SlowCall<'_> {
+    fn drop(&mut self) {
+        let mut state = self.game.lock();
+        state.slow_calls -= 1;
+        if let Status::Connected(connection) = &mut state.status
+            && connection.pending.remove(&self.id).is_some()
+        {
+            let _ = connection.to_game.send(ToGame::Cancel { id: self.id });
+        }
+    }
 }
 
 enum Status {
@@ -69,6 +97,7 @@ pub(crate) enum CallError {
     Dropped { tool: String },
     TimedOut { tool: String, after: Duration },
     Failed(String),
+    Cancelled,
 }
 
 impl fmt::Display for CallError {
@@ -102,6 +131,7 @@ impl fmt::Display for CallError {
                 after.as_secs()
             ),
             Self::Failed(message) => f.write_str(message),
+            Self::Cancelled => f.write_str("The call was cancelled."),
         }
     }
 }
@@ -118,6 +148,7 @@ impl Game {
                 status: Status::Disconnected,
                 updating: None,
                 next_id: 1,
+                slow_calls: 0,
             })),
         }
     }
@@ -128,7 +159,12 @@ impl Game {
         self.call_with_extra_time(tool, args, Duration::ZERO).await
     }
 
-    /// The same for a tool that's slow on purpose.
+    /// Whether a call is running that a restart would be a waste of.
+    pub(crate) fn has_slow_calls(&self) -> bool {
+        self.lock().slow_calls > 0
+    }
+
+    /// The same for a tool that's slow on purpose. Drop it to cancel the call.
     pub(crate) async fn call_with_extra_time(
         &self,
         tool: &str,
@@ -139,6 +175,7 @@ impl Game {
         let (id, answer) = self
             .when_ready(|| self.start_call(tool, args.clone()))
             .await?;
+        let _slow = (extra > Duration::ZERO).then(|| SlowCall::new(self, id));
         match timeout(limit, answer).await {
             Ok(Ok(answer)) => answer.map_err(CallError::Failed),
             Ok(Err(_)) => Err(CallError::Dropped {

@@ -56,6 +56,9 @@ enum Peer {
     Stop,
 }
 
+/// The query that stops the daemon even if that cuts something off.
+pub(crate) const FORCE: &str = "force";
+
 /// What every connection's task needs.
 #[derive(Clone)]
 struct Shared {
@@ -114,7 +117,7 @@ async fn accept(listener: &TcpListener, connections: &mut JoinSet<()>, shared: &
 }
 
 async fn connection(stream: TcpStream, shared: Shared) -> Result<()> {
-    let (socket, peer) = timeout(HANDSHAKE_TIMEOUT, handshake(stream))
+    let (socket, peer) = timeout(HANDSHAKE_TIMEOUT, handshake(stream, &shared.game))
         .await
         .context("no websocket handshake in time")??;
     match peer {
@@ -163,11 +166,12 @@ impl Drop for ClientCount {
 }
 
 /// Do the websocket handshake, turning away whoever shouldn't be here.
-async fn handshake(stream: TcpStream) -> Result<(Socket, Peer)> {
+async fn handshake(stream: TcpStream, game: &Game) -> Result<(Socket, Peer)> {
     let found = Arc::new(Mutex::new(None));
     let slot = found.clone();
+    let game = game.clone();
     #[allow(clippy::result_large_err)] // The websocket crate's callback signature.
-    let route = move |request: &Request, response: Response| match admit(request) {
+    let route = move |request: &Request, response: Response| match admit(request, &game) {
         Ok(peer) => {
             *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(peer);
             Ok(response)
@@ -189,7 +193,7 @@ async fn handshake(stream: TcpStream) -> Result<(Socket, Peer)> {
 /// Browsers always send `Origin` and pages can't change it, so a request
 /// without one comes from a local program. Shims never send one, and nothing
 /// on a web page has any business being a client.
-fn admit(request: &Request) -> Result<Peer, StatusCode> {
+fn admit(request: &Request, game: &Game) -> Result<Peer, StatusCode> {
     let origin = request.headers().get("origin");
     match request.uri().path() {
         "/" if origin.is_none_or(|origin| GAME_ORIGINS.iter().any(|allowed| origin == allowed)) => {
@@ -201,7 +205,12 @@ fn admit(request: &Request) -> Result<Peer, StatusCode> {
                 .map(Peer::Client)
                 .map_err(|_| StatusCode::BAD_REQUEST),
         },
-        STOP_PATH if origin.is_none() => Ok(Peer::Stop),
+        STOP_PATH if origin.is_none() => {
+            if game.has_slow_calls() && request.uri().query() != Some(FORCE) {
+                return Err(StatusCode::CONFLICT);
+            }
+            Ok(Peer::Stop)
+        }
         "/" | CLIENT_PATH | STOP_PATH => Err(StatusCode::FORBIDDEN),
         _ => Err(StatusCode::NOT_FOUND),
     }

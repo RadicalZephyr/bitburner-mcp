@@ -11,6 +11,7 @@ import { createRunCode } from './run_code.ts';
 import { createRunScript } from './run_script.ts';
 import { createScriptLog } from './script_log.ts';
 import { createServers } from './servers.ts';
+import { createWaitUntil } from './wait_until.ts';
 import { createWatch } from './watch.ts';
 
 /**
@@ -37,6 +38,7 @@ export function gameTools(
         ...createFileTools(ns, queue, files),
         servers: createServers(runner),
         watch: createWatch(runner),
+        wait_until: createWaitUntil(runner),
         script_log: createScriptLog(ns, queue, runner),
         run_script: createRunScript(ns, queue, scripts, files, runner),
         run_code: createRunCode(runner),

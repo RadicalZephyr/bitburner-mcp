@@ -13,11 +13,12 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, sleep, timeout};
+use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use crate::catalog::Session;
-use crate::daemon::{CLIENT_PATH, STOP_PATH};
+use crate::daemon::{CLIENT_PATH, FORCE, STOP_PATH};
 
 /// How long a daemon gets to come up after we start it.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
@@ -147,6 +148,12 @@ async fn connect(addr: &str, path: &str, start_daemon: &impl Fn() -> Result<()>)
 async fn try_connect(addr: &str, path: &str) -> Result<Option<Socket>> {
     match timeout(START_TIMEOUT, connect_async(format!("ws://{addr}{path}"))).await {
         Ok(Ok((socket, _))) => Ok(Some(socket)),
+        Ok(Err(Error::Http(response))) if response.status() == StatusCode::CONFLICT => {
+            bail!(
+                "a session is in the middle of `watch` or `wait_until`, and this would cut it off. \
+                 Try again later, or add --force"
+            )
+        }
         Ok(Err(Error::Http(response))) => {
             bail!("{addr} refused us with {}", response.status())
         }
@@ -159,9 +166,14 @@ async fn try_connect(addr: &str, path: &str) -> Result<Option<Socket>> {
 }
 
 /// Ask the daemon at `addr` to exit, and wait until it has. Does nothing if
-/// there isn't one.
-pub async fn stop(addr: &str) -> Result<()> {
-    let Some(mut daemon) = try_connect(addr, STOP_PATH).await? else {
+/// there isn't one. It refuses while a slow call is running, unless `force`.
+pub async fn stop(addr: &str, force: bool) -> Result<()> {
+    let path = if force {
+        format!("{STOP_PATH}?{FORCE}")
+    } else {
+        STOP_PATH.to_owned()
+    };
+    let Some(mut daemon) = try_connect(addr, &path).await? else {
         return Ok(());
     };
     timeout(STOP_TIMEOUT, async {

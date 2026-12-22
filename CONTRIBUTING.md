@@ -142,7 +142,8 @@ ends, how long it is and whether there's a twist, several times each.
 
 The game updates itself to the script the MCP server was built with, so build
 `ingame/` before `mcp-server/`. `mise run build` does both, and `mise run deploy`
-also restarts the daemon.
+also restarts the daemon. Don't add `--force` to that while someone else's
+session is waiting for something in the game: it cuts them off.
 
 Never change the shape of `hello`, `outdated`, `update_failed` or `replaced` in
 `mcp-server/src/protocol.rs`. Any two versions use them to update each other,

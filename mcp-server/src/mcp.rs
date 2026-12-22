@@ -12,7 +12,7 @@ use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::catalog::{Catalog, RunsIn, Session, Tier};
-use crate::game::Game;
+use crate::game::{CallError, Game};
 use crate::sync::{self, Sync};
 use crate::{api, guide, scripts_folder};
 
@@ -129,7 +129,7 @@ impl ServerHandler for McpServer {
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         // One above the client's tier looks just like one that doesn't exist.
         let Some(entry) = self.catalog.get(&request.name) else {
@@ -149,10 +149,14 @@ impl ServerHandler for McpServer {
                     note = sync.run(&self.game).await;
                 }
                 let args = Value::Object(args);
-                let answer = self
+                let call = self
                     .game
-                    .call_with_extra_time(&request.name, args, entry.extra_time)
-                    .await;
+                    .call_with_extra_time(&request.name, args, entry.extra_time);
+                let answer = tokio::select! {
+                    answer = call => answer,
+                    // The client doesn't read this. Leaving is what counts.
+                    () = context.ct.cancelled() => Err(CallError::Cancelled),
+                };
                 answer.map_err(|err| err.to_string())
             }
             RunsIn::Daemon => self.run_here(&request.name, &args).await,

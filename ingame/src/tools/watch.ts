@@ -16,7 +16,7 @@ const MAX_SAMPLES = 60;
  * @returns The tool
  */
 export function createWatch(runner: Runner): Tool {
-    return async (args) => {
+    return async (args, signal) => {
         const hosts = (args.hosts ?? []) as string[];
         const asked = Number(args.seconds ?? DEFAULT_SECONDS);
         const seconds = Math.min(Math.max(asked, 0), MAX_SECONDS);
@@ -25,7 +25,10 @@ export function createWatch(runner: Runner): Tool {
             seconds / MAX_SAMPLES,
         );
         const code = sample(hosts, seconds, every);
-        const { value } = await runner('mcp/watch.js', code, seconds * 1000);
+        const { value } = await runner('mcp/watch.js', code, {
+            extraMs: seconds * 1000,
+            signal,
+        });
         return value;
     };
 }

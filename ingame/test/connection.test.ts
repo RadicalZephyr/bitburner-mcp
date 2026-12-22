@@ -173,3 +173,28 @@ test('updates while staying connected, and says what goes wrong', async () => {
     await settle();
     assert.equal(result, 'replaced');
 });
+
+test('tells a slow tool when its call is cancelled', async () => {
+    const signals: AbortSignal[] = [];
+    const never = new Promise(() => {});
+    const { socket } = start({
+        slow: (_args, signal) => {
+            signals.push(signal!);
+            return never;
+        },
+    });
+    socket.call(1, 'slow');
+    socket.call(2, 'slow');
+
+    socket.receive({ type: 'cancel', id: 1 });
+    socket.receive({ type: 'cancel', id: 99 });
+    assert.deepEqual(
+        signals.map((signal) => signal.aborted),
+        [true, false],
+    );
+
+    // Nobody can get an answer once the connection is gone.
+    socket.close();
+    await settle();
+    assert.equal(signals[1]?.aborted, true);
+});
