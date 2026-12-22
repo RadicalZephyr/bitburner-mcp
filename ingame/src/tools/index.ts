@@ -1,5 +1,6 @@
 import type { NS } from '@ns';
 import type { Tool } from '../connection.ts';
+import { createFiles } from '../files.ts';
 import type { OnDemand } from '../on_demand.ts';
 import type { Queue } from '../queue.ts';
 import { createRunner } from '../runner.ts';
@@ -7,6 +8,7 @@ import type { Scripts } from '../scripts.ts';
 import { createFileTools } from './files.ts';
 import { player } from './player.ts';
 import { createRunCode } from './run_code.ts';
+import { createRunScript } from './run_script.ts';
 import { createServers } from './servers.ts';
 
 /**
@@ -27,10 +29,12 @@ export function gameTools(
     onDemand: OnDemand,
 ): Record<string, Tool> {
     const runner = createRunner(ns, queue, scripts);
+    const files = createFiles(scripts, onDemand);
     return {
         player: () => queue(() => player(ns)),
-        ...createFileTools(ns, queue, scripts, onDemand),
+        ...createFileTools(ns, queue, files),
         servers: createServers(runner),
+        run_script: createRunScript(queue, scripts, files, runner),
         run_code: createRunCode(runner),
     };
 }

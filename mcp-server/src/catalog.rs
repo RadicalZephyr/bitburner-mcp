@@ -163,18 +163,56 @@ struct Property {
     _description: String,
 }
 
-/// Lists can only have strings in them so far.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Items {
-    #[serde(rename = "type")]
-    _type: ItemType,
+    r#type: ItemTypes,
 }
 
+/// JSON Schema lets a type be one or a list of them.
 #[derive(Deserialize)]
+#[serde(untagged)]
+enum ItemTypes {
+    One(ItemType),
+    Several(Vec<ItemType>),
+}
+
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum ItemType {
     String,
+    Number,
+    Boolean,
+}
+
+impl Items {
+    fn types(&self) -> &[ItemType] {
+        match &self.r#type {
+            ItemTypes::One(one) => std::slice::from_ref(one),
+            ItemTypes::Several(several) => several,
+        }
+    }
+
+    fn fit(&self, value: &Value) -> bool {
+        self.types().iter().any(|item| match item {
+            ItemType::String => value.is_string(),
+            ItemType::Number => value.is_number(),
+            ItemType::Boolean => value.is_boolean(),
+        })
+    }
+
+    fn describe(&self) -> String {
+        let names: Vec<_> = self
+            .types()
+            .iter()
+            .map(|item| match item {
+                ItemType::String => "strings",
+                ItemType::Number => "numbers",
+                ItemType::Boolean => "booleans",
+            })
+            .collect();
+        format!("a list of {}", names.join(" or "))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -233,14 +271,15 @@ impl Entry {
                 bail!("There is no argument called `{name}`.");
             };
             let (fits, expected) = match property.r#type {
-                PropertyType::String => (value.is_string(), "a string"),
-                PropertyType::Number => (value.is_number(), "a number"),
-                PropertyType::Boolean => (value.is_boolean(), "a boolean"),
+                PropertyType::String => (value.is_string(), "a string".to_owned()),
+                PropertyType::Number => (value.is_number(), "a number".to_owned()),
+                PropertyType::Boolean => (value.is_boolean(), "a boolean".to_owned()),
                 PropertyType::Array => {
-                    let strings = value
+                    let items = property.items.as_ref().context("items is missing")?;
+                    let fits = value
                         .as_array()
-                        .is_some_and(|items| items.iter().all(Value::is_string));
-                    (strings, "a list of strings")
+                        .is_some_and(|values| values.iter().all(|value| items.fit(value)));
+                    (fits, items.describe())
                 }
             };
             ensure!(fits, "`{name}` has to be {expected}.");

@@ -4,12 +4,16 @@ import type { OnDemand } from './on_demand.ts';
 /** Starts and kills scripts. These are `ns` calls, so call them in the queue. */
 export interface Scripts {
     /**
-     * @param temporary - Leave it out of the save, so it won't come back when
-     * the game reloads
+     * @param options - `temporary` leaves it out of the save, so it won't come
+     * back when the game reloads
      * @returns The pid
      * @throws If it doesn't start, with the game's reason
      */
-    start(file: string, args: NS['args'], temporary?: boolean): number;
+    start(
+        file: string,
+        args: NS['args'],
+        options?: { temporary?: boolean; threads?: number },
+    ): number;
     stop(pid: number): void;
 }
 
@@ -22,10 +26,14 @@ export interface Scripts {
  */
 export function createScripts(ns: NS, onDemand: OnDemand): Scripts {
     return {
-        start(file, args, temporary = false) {
+        start(file, args, { temporary = false, threads = 1 } = {}) {
             // Never start what we couldn't afford to stop.
             onDemand.claim('run', 'kill');
-            const pid = onDemand.use('run')(file, { temporary }, ...args);
+            const pid = onDemand.use('run')(
+                file,
+                { temporary, threads },
+                ...args,
+            );
             if (pid === 0) {
                 throw new Error(
                     ns.getScriptLogs().at(-1) ?? 'No reason given.',

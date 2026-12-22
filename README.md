@@ -91,7 +91,8 @@ that order.
      changes anything of theirs.
    - `writer` also writes files, but you run them. It has to say so to
      replace one.
-   - `player` also has `run_code`, which can do anything a script can.
+   - `player` also starts and stops scripts with `run_script`, and has
+     `run_code`, which can do anything a script can.
 
    If you keep your scripts in a folder on your computer, add `--scripts`
    and its path. Writers and players then get `push_script`, which copies

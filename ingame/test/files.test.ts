@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createFiles } from '../src/files.ts';
 import { createOnDemand } from '../src/on_demand.ts';
 import { createQueue } from '../src/queue.ts';
 import { createScripts } from '../src/scripts.ts';
@@ -9,7 +10,11 @@ import { fakeGame } from './fake_game.ts';
 function start(game = fakeGame()) {
     const onDemand = createOnDemand(game.ns);
     const scripts = createScripts(game.ns, onDemand);
-    const tools = createFileTools(game.ns, createQueue(), scripts, onDemand);
+    const tools = createFileTools(
+        game.ns,
+        createQueue(),
+        createFiles(scripts, onDemand),
+    );
     game.files.set('hack.js', 'export async function main(ns) {}');
     game.files.set('lib/notes.txt', 'some notes');
     const call = async (name: string, args = {}) => tools[name]!(args);

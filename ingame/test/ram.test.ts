@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { wrap } from '../src/runner.ts';
+import { prepare, start, watch } from '../src/tools/run_script.ts';
 import { detailsOf, SURVEY } from '../src/tools/servers.ts';
 
 const root = new URL('../', import.meta.url);
@@ -87,5 +88,21 @@ test('looking at servers costs what we say it does', () => {
         'getServerRequiredHackingLevel', // 0.1
         'hasRootAccess', // 0.05
         'scan', // 0.2
+    ]);
+});
+
+// All together they'd need 4.2GB, which doesn't fit on a new player's home.
+test('no step of starting a script needs more than 3GB', () => {
+    const names = (code: string) => [...charged(wrap(code))].sort();
+
+    assert.deepEqual(names(prepare('x', 'a.js', [])), [
+        'ps', // 0.2
+        'scp', // 0.6
+    ]);
+    assert.deepEqual(names(prepare('home', 'a.js', [])), ['ps']);
+    assert.deepEqual(names(start('x', 'a.js', 1, [])), ['exec']); // 1.3
+    assert.deepEqual(names(watch(1, 1)), [
+        'getRecentScripts', // 0.2
+        'isRunning', // 0.1
     ]);
 });

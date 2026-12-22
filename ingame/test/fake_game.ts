@@ -8,6 +8,8 @@ export interface FakeServer {
     money?: number;
     /** Has none of the numbers, like some kinds of server. */
     odd?: boolean;
+    /** Takes no files and runs nothing. */
+    locked?: boolean;
 }
 
 /** What `ns` calls throw once their script is dead. */
@@ -17,7 +19,13 @@ class ScriptDeath extends Error {
 
 /** A script in the fake game, following the game's rules for `ns` calls. */
 class Process {
+    host = 'home';
+    file = '';
+    args: unknown[] = [];
+    threads = 1;
     logs: string[] = [];
+    /** Every script in the game, by pid. */
+    others = new Map<number, Process>();
     dead = false;
     exits = new Map<string, () => void>();
     pending: ((reason: unknown) => void) | undefined;
@@ -49,13 +57,16 @@ class Process {
             },
             tprint: () => this.enter(),
             disableLog: () => this.enter(),
+            enableLog: () => this.enter(),
             clearLog: () => {
                 this.enter();
                 this.logs = [];
             },
-            getScriptLogs: () => {
+            getScriptLogs: (pid?: number) => {
                 this.enter();
-                return [...this.logs];
+                if (pid === undefined) return [...this.logs];
+                const other = this.others.get(pid);
+                return other && !other.dead ? [...other.logs] : [];
             },
             atExit: (callback: () => void, id = 'default') => {
                 this.enter();
@@ -83,13 +94,21 @@ class Process {
     }
 }
 
-/** The `ns` calls about servers. Everything we start runs on home. */
+/** Starts a script, or says why not. */
+type Launch = (
+    file: string,
+    host: string,
+    threads: number,
+    args: unknown[],
+) => number | string;
+
+/** The `ns` calls about servers and what runs on them. */
 function serverCalls(
     script: Process,
     pid: number,
     servers: Record<string, FakeServer>,
-    scripts: Map<number, Process>,
-    started: unknown[][],
+    disks: Map<string, Map<string, string>>,
+    launch: Launch,
 ) {
     const find = (name: string) => {
         script.enter();
@@ -120,19 +139,49 @@ function serverCalls(
         getServerMaxRam: (name: string) => find(name) && 8,
         ps: (name: string) => {
             find(name);
-            if (name !== 'home') return [];
-            return [...scripts]
-                .filter(([, { dead }]) => !dead)
-                .map(([id]) => {
-                    const [filename, ...args] = started[id - 1] ?? [];
-                    return {
-                        pid: id,
-                        filename,
-                        args,
-                        threads: 1,
-                        temporary: true,
-                    };
-                });
+            return [...script.others]
+                .filter(([, { host, dead }]) => host === name && !dead)
+                .map(([id, { file, args, threads }]) => ({
+                    pid: id,
+                    filename: file,
+                    args,
+                    threads,
+                    temporary: true,
+                }));
+        },
+        isRunning: (id: number) => {
+            script.enter();
+            return script.others.get(id)?.dead === false;
+        },
+        getRecentScripts: () => {
+            script.enter();
+            return [...script.others]
+                .filter(([, { dead }]) => dead)
+                .map(([id, { logs }]) => ({ pid: id, logs }));
+        },
+        scp: (files: string[], to: string, from: string) => {
+            if (find(to).locked) {
+                script.logs.push('scp: no root access');
+                return false;
+            }
+            for (const file of files) {
+                const text = disks.get(from)?.get(file) ?? '';
+                if (!disks.has(to)) disks.set(to, new Map());
+                disks.get(to)?.set(file, text);
+            }
+            return true;
+        },
+        exec: (
+            file: string,
+            host: string,
+            threads: number,
+            ...args: unknown[]
+        ) => {
+            find(host);
+            const result = launch(file, host, threads, args);
+            if (typeof result === 'number') return result;
+            script.logs.push(`exec: ${result}`);
+            return 0;
         },
     };
 }
@@ -167,7 +216,10 @@ export function fakeGame(
 ) {
     const resident = new Process();
     const scripts = new Map<number, Process>();
+    resident.others = scripts;
     const files = new Map([[self, 'our own code']]);
+    /** The files on every server. */
+    const disks = new Map([['home', files]]);
     const started: unknown[][] = [];
     /** Can change, like when the player kills something. */
     const free = { gb: freeGb };
@@ -180,6 +232,34 @@ export function fakeGame(
         used.set(name, gb);
         const total = [...used.values()].reduce((sum, cost) => sum + cost, 2.1);
         if (total > ram + 0.001) throw 'RAM USAGE ERROR';
+    };
+
+    const launch: Launch = (file, host, threads, args) => {
+        const text = disks.get(host)?.get(file) ?? '';
+        if (text.includes('TOO BIG')) {
+            return 'This script requires 26.60GB of RAM.';
+        }
+        const column = syntaxErrorColumn(text);
+        if (column !== undefined) {
+            return `Syntax error. Error location: Line 1, Column: ${column}. Error message: Unexpected token (1:${column}).`;
+        }
+        const pid = scripts.size + 1;
+        const script = new Process();
+        Object.assign(script, { host, file, threads, args, others: scripts });
+        scripts.set(pid, script);
+        started.push([file, ...args]);
+        const end = () => script.die();
+        // Named like the game names it, so that stacks look the same.
+        const named = `${text}\n//# sourceURL=${host}/${file}`;
+        import(`data:text/javascript,${encodeURIComponent(named)}`)
+            .then((module) =>
+                module.main({
+                    ...script.base(args),
+                    ...serverCalls(script, pid, servers, disks, launch),
+                }),
+            )
+            .then(end, end);
+        return pid;
     };
 
     const ns = {
@@ -206,36 +286,17 @@ export function fakeGame(
             resident.enter();
             files.set(file, text);
         },
-        run: (file: string, _options: unknown, ...args: unknown[]) => {
+        run: (
+            file: string,
+            options: { threads?: number },
+            ...args: unknown[]
+        ) => {
             pay('run', 1);
-            const text = files.get(file) ?? '';
-            if (text.includes('TOO BIG')) {
-                resident.logs.push('run: This script requires 26.60GB of RAM.');
-                return 0;
-            }
-            const column = syntaxErrorColumn(text);
-            if (column !== undefined) {
-                resident.logs.push(
-                    `run: Syntax error. Error location: Line 1, Column: ${column}. Error message: Unexpected token (1:${column}).`,
-                );
-                return 0;
-            }
-            const pid = scripts.size + 1;
-            const script = new Process();
-            scripts.set(pid, script);
-            started.push([file, ...args]);
-            const end = () => script.die();
-            // Named like the game names it, so that stacks look the same.
-            const named = `${text}\n//# sourceURL=home/${file}`;
-            import(`data:text/javascript,${encodeURIComponent(named)}`)
-                .then((module) =>
-                    module.main({
-                        ...script.base(args),
-                        ...serverCalls(script, pid, servers, scripts, started),
-                    }),
-                )
-                .then(end, end);
-            return pid;
+            const { threads = 1 } = options;
+            const result = launch(file, 'home', threads, args);
+            if (typeof result === 'number') return result;
+            resident.logs.push(`run: ${result}`);
+            return 0;
         },
         ls: (_host: string, filter = '') => {
             pay('ls', 0.2);
@@ -263,6 +324,7 @@ export function fakeGame(
         scripts,
         claims,
         files,
+        disks,
         started,
         free,
     };

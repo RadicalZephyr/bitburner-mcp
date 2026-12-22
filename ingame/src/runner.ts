@@ -70,7 +70,7 @@ export function createRunner(
         ns.write(file, wrap(code), 'w');
         let pid: number;
         try {
-            pid = scripts.start(file, [id], true);
+            pid = scripts.start(file, [id], { temporary: true });
         } catch (thrown) {
             const reason = (thrown as Error).message;
             throw new Error(

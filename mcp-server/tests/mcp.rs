@@ -186,6 +186,13 @@ async fn arguments_that_do_not_fit_never_reach_the_game() {
         );
     }
 
+    let args = json!({"path": "a.js", "args": ["a", 1, true, null]});
+    let response = client.call("run_script", args).await;
+    assert_eq!(
+        error_text(&response),
+        "`args` has to be a list of strings or numbers or booleans."
+    );
+
     // The first call the game sees is a good one.
     assert_works(&mut client, &mut game).await;
 }
@@ -214,5 +221,5 @@ fn each_tier_has_the_tools_it_promises() {
         ]
     );
     assert_eq!(names("writer"), ["write_file"]);
-    assert_eq!(names("player"), ["run_code"]);
+    assert_eq!(names("player"), ["run_script", "run_code"]);
 }

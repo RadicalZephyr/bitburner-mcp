@@ -178,6 +178,51 @@
   },
   {
     "tier": "player",
+    "name": "run_script",
+    "description": "Start a script from the player's home server in Bitburner, on home or on another server. For another server it copies the script there first. It watches the script for a moment and returns its `pid`, whether it's still running, and the last lines of its log, which is what it wrote with `ns.print` (text from `ns.tprint` only goes to the terminal). `stopped` and `otherCopies` have the pids of copies that were already running there. If it doesn't start, the error says why.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The full path of the script on home, for example `hack.js`"
+        },
+        "host": {
+          "type": "string",
+          "description": "The server to run it on. Home if you leave it out"
+        },
+        "threads": { "type": "number", "description": "1 if you leave it out" },
+        "args": {
+          "type": "array",
+          "items": { "type": ["string", "number", "boolean"] },
+          "description": "The script's arguments"
+        },
+        "also_copy": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Paths of other files on home to copy to the server first: whatever the script imports or starts there"
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "Whether to stop every copy of this script on that server first, whatever its arguments"
+        },
+        "wait_seconds": {
+          "type": "number",
+          "description": "How long to watch it before answering. It answers sooner if the script ends. 2 if you leave it out, and 20 at most"
+        }
+      },
+      "required": ["path"],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Run a script",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "player",
     "name": "run_code",
     "description": "Run JavaScript inside the running Bitburner game and return what it returns. The code is the body of an async function with the Netscript API in scope as `ns`, and it runs as its own script on the home server. Returns `value`, which has to survive JSON, and `logs`, the lines the code printed with `ns.print`.\n\nAwait every `ns` call that returns a promise (`ns.sleep`, `ns.hack` and so on): making another `ns` call while one is pending kills the script. Never loop without an `await`, because that freezes the whole game and the player has to force it to restart. The code is stopped after 25 seconds, so for anything longer, use `write_file` and start the script with `ns.run`.\n\nThe script needs 1.6GB of free RAM plus the cost of each `ns` function it names, and early in the game home has only 8GB. The error says how much it needed.",
     "inputSchema": {
