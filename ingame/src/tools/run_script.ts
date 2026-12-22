@@ -4,7 +4,7 @@ import { OURS, type Files } from '../files.ts';
 import type { Queue } from '../queue.ts';
 import type { Runner } from '../runner.ts';
 import type { Scripts } from '../scripts.ts';
-import { LINES, watch, type Watched } from '../watch.ts';
+import { LINES, statusOf, type Status } from '../script_status.ts';
 
 type Args = NS['args'];
 
@@ -84,8 +84,8 @@ export function createRunScript(
             otherCopies: copies.filter((copy) => !stopped.includes(copy)),
         };
         try {
-            const { value } = await runner(STEP, watch(pid, wait, LINES));
-            const { running, log } = value as Watched;
+            const { value } = await runner(STEP, statusOf(pid, wait, LINES));
+            const { running, log } = value as Status;
             return { ...result, running, log };
         } catch (thrown) {
             // It did start, and that mustn't get lost.

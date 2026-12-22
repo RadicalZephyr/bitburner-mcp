@@ -58,6 +58,36 @@
   },
   {
     "tier": "analyst",
+    "may_take_seconds": 300,
+    "name": "watch",
+    "description": "Watch the running Bitburner game for a while, to see how things change or how much money comes in. It takes `seconds` to answer. Returns a table with the player's cash, and the money and security of each server in `hosts`, at every sample. `income` has what was made (or spent, if it's negative) in that time, by source, so spending doesn't hide earnings. This runs a script on home that needs 2.85GB of free RAM until it's done.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "hosts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Names of servers to include, for example `n00dles`"
+        },
+        "seconds": {
+          "type": "number",
+          "description": "How long to watch. 60 if you leave it out, and 300 at most"
+        },
+        "every": {
+          "type": "number",
+          "description": "Seconds between samples. 10 if you leave it out. It takes about 60 samples at most"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Watch the game",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
     "name": "script_log",
     "description": "Read what a script in the running Bitburner game has written to its log, by its `pid`, which `servers` lists. Works for a script that's running on any server, and for one that ended recently, unless it was started as temporary. The log has what the script wrote with `ns.print`, and by default what each `ns` call did. Text from `ns.tprint` only goes to the terminal.",
     "inputSchema": {

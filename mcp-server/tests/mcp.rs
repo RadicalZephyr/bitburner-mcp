@@ -16,6 +16,7 @@ fn catalog(tiers: &[&str]) -> Value {
     all.into_iter()
         .filter_map(|mut tool| {
             tool.as_object_mut()?.remove("runs_in");
+            tool.as_object_mut()?.remove("may_take_seconds");
             // These sessions don't have a scripts folder.
             if tool.get("needs").is_some() {
                 return None;
@@ -215,6 +216,7 @@ fn each_tier_has_the_tools_it_promises() {
             "read_guide",
             "player",
             "servers",
+            "watch",
             "script_log",
             "list_files",
             "read_file",

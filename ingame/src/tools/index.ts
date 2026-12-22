@@ -11,6 +11,7 @@ import { createRunCode } from './run_code.ts';
 import { createRunScript } from './run_script.ts';
 import { createScriptLog } from './script_log.ts';
 import { createServers } from './servers.ts';
+import { createWatch } from './watch.ts';
 
 /**
  * Every tool the game can run. The names have to match `tools.json`.
@@ -35,6 +36,7 @@ export function gameTools(
         player: () => queue(() => player(ns)),
         ...createFileTools(ns, queue, files),
         servers: createServers(runner),
+        watch: createWatch(runner),
         script_log: createScriptLog(ns, queue, runner),
         run_script: createRunScript(queue, scripts, files, runner),
         run_code: createRunCode(runner),

@@ -148,7 +148,10 @@ impl ServerHandler for McpServer {
                     note = sync.run(&self.game).await;
                 }
                 let args = Value::Object(args);
-                let answer = self.game.call(&request.name, args).await;
+                let answer = self
+                    .game
+                    .call_with_extra_time(&request.name, args, entry.extra_time)
+                    .await;
                 answer.map_err(|err| err.to_string())
             }
             RunsIn::Daemon => self.run_here(&request.name, &args).await,

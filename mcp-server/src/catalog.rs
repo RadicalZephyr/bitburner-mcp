@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::time::Duration;
 
 use anyhow::{Context, Error, Result, bail, ensure};
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
@@ -122,6 +123,9 @@ struct Definition {
     #[serde(default)]
     runs_in: RunsIn,
     needs: Option<Needs>,
+    /// How much longer than other tools it may take.
+    #[serde(default)]
+    may_take_seconds: u64,
     #[serde(flatten)]
     tool: Tool,
 }
@@ -132,6 +136,8 @@ pub(crate) struct Catalog(Vec<Entry>);
 pub(crate) struct Entry {
     pub(crate) tool: Tool,
     pub(crate) runs_in: RunsIn,
+    /// Time it gets on top of the usual.
+    pub(crate) extra_time: Duration,
     input: InputSchema,
 }
 
@@ -243,6 +249,7 @@ impl Catalog {
                 entries.push(Entry {
                     tool,
                     runs_in: definition.runs_in,
+                    extra_time: Duration::from_secs(definition.may_take_seconds),
                     input,
                 });
             }

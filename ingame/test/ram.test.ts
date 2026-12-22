@@ -3,9 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { wrap } from '../src/runner.ts';
-import { watch } from '../src/watch.ts';
+import { statusOf } from '../src/script_status.ts';
 import { prepare, start } from '../src/tools/run_script.ts';
 import { detailsOf, SURVEY } from '../src/tools/servers.ts';
+import { sample } from '../src/tools/watch.ts';
 
 const root = new URL('../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -102,8 +103,17 @@ test('no step of starting a script needs more than 3GB', () => {
     ]);
     assert.deepEqual(names(prepare('home', 'a.js', [])), ['ps']);
     assert.deepEqual(names(start('x', 'a.js', 1, [])), ['exec']); // 1.3
-    assert.deepEqual(names(watch(1, 1, 1)), [
+    assert.deepEqual(names(statusOf(1, 1, 1)), [
         'getRecentScripts', // 0.2
         'isRunning', // 0.1
+    ]);
+});
+
+test('watching costs what we say it does', () => {
+    assert.deepEqual([...charged(wrap(sample(['x'], 1, 1)))].sort(), [
+        'getMoneySources', // 1
+        'getServerMoneyAvailable', // 0.1
+        'getServerSecurityLevel', // 0.1
+        'hasRootAccess', // 0.05
     ]);
 });

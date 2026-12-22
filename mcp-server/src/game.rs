@@ -125,10 +125,21 @@ impl Game {
     /// Run a tool in the game. Never retried, because a call that failed may
     /// still have happened.
     pub(crate) async fn call(&self, tool: &str, args: Value) -> Result<Value, CallError> {
+        self.call_with_extra_time(tool, args, Duration::ZERO).await
+    }
+
+    /// The same for a tool that's slow on purpose.
+    pub(crate) async fn call_with_extra_time(
+        &self,
+        tool: &str,
+        args: Value,
+        extra: Duration,
+    ) -> Result<Value, CallError> {
+        let limit = self.call_timeout + extra;
         let (id, answer) = self
             .when_ready(|| self.start_call(tool, args.clone()))
             .await?;
-        match timeout(self.call_timeout, answer).await {
+        match timeout(limit, answer).await {
             Ok(Ok(answer)) => answer.map_err(CallError::Failed),
             Ok(Err(_)) => Err(CallError::Dropped {
                 tool: tool.to_owned(),
@@ -139,7 +150,7 @@ impl Game {
                 }
                 Err(CallError::TimedOut {
                     tool: tool.to_owned(),
-                    after: self.call_timeout,
+                    after: limit,
                 })
             }
         }

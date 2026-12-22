@@ -2,7 +2,7 @@
 export const LINES = 50;
 
 /** How a script is doing. */
-export interface Watched {
+export interface Status {
     running: boolean;
     /** What it printed, or nothing if the game doesn't know the script. */
     log?: string[];
@@ -14,9 +14,9 @@ export interface Watched {
  * @param pid - The script
  * @param seconds - How long to wait
  * @param lines - How many lines of its log to return
- * @returns Code for the runner, which makes a `Watched`
+ * @returns Code for the runner, which makes a `Status`
  */
-export function watch(pid: number, seconds: number, lines: number): string {
+export function statusOf(pid: number, seconds: number, lines: number): string {
     return `
 const end = Date.now() + ${seconds * 1000};
 let running;

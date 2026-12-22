@@ -112,6 +112,7 @@ function serverCalls(
     servers: Record<string, FakeServer>,
     disks: Map<string, Map<string, string>>,
     launch: Launch,
+    sources: Record<string, number>,
 ) {
     const find = (name: string) => {
         script.enter();
@@ -126,6 +127,10 @@ function serverCalls(
     return {
         pid,
         ramOverride: () => 2.35,
+        getMoneySources: () => {
+            script.enter();
+            return { sinceInstall: {}, sinceStart: { ...sources } };
+        },
         scan: (name: string) => find(name).next ?? [],
         hasRootAccess: (name: string) => Boolean(find(name)),
         getServerMoneyAvailable: (name: string) =>
@@ -224,6 +229,8 @@ export function fakeGame(
     /** The files on every server. */
     const disks = new Map([['home', files]]);
     const started: unknown[][] = [];
+    /** Money by where it came from. */
+    const sources: Record<string, number> = {};
     /** Can change, like when the player kills something. */
     const free = { gb: freeGb };
     const claims: number[] = [];
@@ -258,7 +265,14 @@ export function fakeGame(
             .then((module) =>
                 module.main({
                     ...script.base(args),
-                    ...serverCalls(script, pid, servers, disks, launch),
+                    ...serverCalls(
+                        script,
+                        pid,
+                        servers,
+                        disks,
+                        launch,
+                        sources,
+                    ),
                 }),
             )
             .then(end, end);
@@ -329,6 +343,7 @@ export function fakeGame(
         files,
         disks,
         started,
+        sources,
         free,
     };
 }

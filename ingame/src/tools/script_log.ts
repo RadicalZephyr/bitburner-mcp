@@ -2,7 +2,7 @@ import type { NS } from '@ns';
 import type { Tool } from '../connection.ts';
 import type { Queue } from '../queue.ts';
 import type { Runner } from '../runner.ts';
-import { LINES, watch, type Watched } from '../watch.ts';
+import { LINES, statusOf, type Status } from '../script_status.ts';
 
 /**
  * Make the tool that reads what a script has printed.
@@ -25,14 +25,14 @@ export function createScriptLog(ns: NS, queue: Queue, runner: Runner): Tool {
         // It ended, it hasn't printed anything, or it never was.
         const { value } = await runner(
             'mcp/script_log.js',
-            watch(pid, 0, lines),
+            statusOf(pid, 0, lines),
         );
-        const watched = value as Watched;
-        if (watched.log === undefined) {
+        const status = value as Status;
+        if (status.log === undefined) {
             throw new Error(
                 `The game doesn't know a script with pid ${pid}. Of those that ended, it only remembers the last 50 or so, and none that were started as temporary.`,
             );
         }
-        return watched;
+        return status;
     };
 }

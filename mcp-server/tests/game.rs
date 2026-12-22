@@ -187,6 +187,28 @@ async fn a_call_that_takes_too_long_says_the_game_is_busy() {
 }
 
 #[tokio::test]
+async fn watching_may_take_longer_than_other_calls() {
+    let limit = Duration::from_millis(200);
+    let daemon = Daemon::start(DaemonOptions {
+        call_timeout: limit,
+        ..options()
+    })
+    .await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    let mut client = Client::spawn(daemon.addr);
+
+    let (response, ()) = tokio::join!(client.call("watch", json!({"seconds": 1})), async {
+        let call = game.receive().await;
+        assert_eq!(call["tool"], "watch");
+        sleep(limit * 3).await;
+        game.answer(call["id"].as_u64().unwrap(), json!("done"))
+            .await;
+    });
+
+    assert_eq!(result_text(&response), "done");
+}
+
+#[tokio::test]
 async fn only_the_games_own_pages_may_connect() {
     let daemon = Daemon::start(options()).await;
 

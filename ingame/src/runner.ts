@@ -3,7 +3,10 @@ import type { Queue } from './queue.ts';
 import type { Scripts } from './scripts.ts';
 import { within } from './within.ts';
 
-/** How long code may take. The MCP server gives up on us at 30 seconds. */
+/**
+ * How long code may take, unless the tool asks for more. The MCP server gives
+ * up on us at 30 seconds.
+ */
 const LIMIT_MS = 25_000;
 
 /** How long a killed script gets to tell us what it printed. */
@@ -28,9 +31,15 @@ export interface Result {
  *
  * @param file - Where the code goes; every run overwrites it
  * @param code - The body of an async function, with `ns` in scope
+ * @param extraMs - Time it may take on top of the usual, which the tool also
+ * needs `may_take_seconds` in `tools.json` for
  * @throws If it doesn't start, throws, dies or takes too long, with the reason
  */
-export type Runner = (file: string, code: string) => Promise<Result>;
+export type Runner = (
+    file: string,
+    code: string,
+    extraMs?: number,
+) => Promise<Result>;
 
 /** How a script ended. Exactly one of the first three is there. */
 interface Outcome {
@@ -49,14 +58,14 @@ type Waiting = Map<string, (outcome: Outcome) => void>;
  * @param ns - Netscript API
  * @param queue - The queue for our own `ns` calls; not held while code runs
  * @param scripts - Starts and kills scripts
- * @param limitMs - How long code may take
+ * @param usualMs - How long code may take
  * @returns The runner
  */
 export function createRunner(
     ns: NS,
     queue: Queue,
     scripts: Scripts,
-    limitMs = LIMIT_MS,
+    usualMs = LIMIT_MS,
 ): Runner {
     const page = globalThis as unknown as Record<string, Waiting | undefined>;
     const waiting = (page[WAITING] ??= new Map());
@@ -81,7 +90,8 @@ export function createRunner(
         return pid;
     }
 
-    return async (file, code) => {
+    return async (file, code, extraMs = 0) => {
+        const limitMs = usualMs + extraMs;
         const id = `${Date.now()}-${Math.random()}`;
         const outcome = new Promise<Outcome>((resolve) =>
             waiting.set(id, resolve),
