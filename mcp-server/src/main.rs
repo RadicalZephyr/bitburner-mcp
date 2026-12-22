@@ -2,6 +2,7 @@
 //! stdout carries only JSON-RPC.
 
 use std::fs::File;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -130,9 +131,50 @@ fn log_path() -> PathBuf {
     std::env::temp_dir().join("bitburner-mcp.log")
 }
 
+/// A copy of the program at `exe` in `folder`, named for what's in it. Clears
+/// away older ones, as far as nobody is running them.
+fn own_copy(exe: &Path, folder: &Path) -> Result<PathBuf> {
+    let program = std::fs::read(exe)?;
+    let mut hasher = DefaultHasher::new();
+    program.hash(&mut hasher);
+    let name = format!("bitburner-mcp-{:016x}.exe", hasher.finish());
+    let copy = folder.join(&name);
+    std::fs::create_dir_all(folder)?;
+    if !copy.exists() {
+        // Under another name first, so that nobody starts half a program.
+        let unfinished = folder.join(format!("{name}.{}", std::process::id()));
+        std::fs::write(&unfinished, program)?;
+        std::fs::set_permissions(&unfinished, std::fs::metadata(exe)?.permissions())?;
+        let renamed = std::fs::rename(&unfinished, &copy);
+        // Another shim can have been first, and be running it already.
+        if renamed.is_err() {
+            let _ = std::fs::remove_file(&unfinished);
+        }
+        ensure!(copy.exists(), "copying the program didn't work");
+    }
+    for entry in std::fs::read_dir(folder)?.flatten() {
+        let other = entry.file_name();
+        if other != *name && Path::new(&other).extension().is_some_and(|it| it == "exe") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    Ok(copy)
+}
+
 /// Start a daemon that outlives us. If there already is one, the new one finds
 /// the port taken and exits.
 fn start_daemon(exe: &Path) -> Result<()> {
+    // Windows can't replace a program that's running, and this one goes on for a
+    // while after the app that started us has gone. Claude Desktop then can't
+    // update the extension.
+    let copy = if cfg!(windows) {
+        // Running from where we are is still better than not at all.
+        bitburner_mcp::default_folder()
+            .and_then(|folder| own_copy(exe, &folder.join("daemon")).ok())
+    } else {
+        None
+    };
+    let exe = copy.as_deref().unwrap_or(exe);
     let mut command = Command::new(exe);
     command
         .arg("daemon")
@@ -190,6 +232,27 @@ mod tests {
 
         assert_eq!(documented, parsed);
         assert!(!parsed.is_empty());
+    }
+
+    #[test]
+    fn the_copy_is_the_program_and_replaces_older_ones() {
+        let root = std::env::temp_dir().join(format!("bitburner-mcp-copy-{}", std::process::id()));
+        let folder = root.join("daemon");
+        std::fs::create_dir_all(&root).unwrap();
+        let exe = root.join("program");
+
+        std::fs::write(&exe, "one").unwrap();
+        let first = own_copy(&exe, &folder).unwrap();
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "one");
+        assert_eq!(own_copy(&exe, &folder).unwrap(), first);
+
+        std::fs::write(&exe, "two").unwrap();
+        let second = own_copy(&exe, &folder).unwrap();
+        assert_eq!(std::fs::read_to_string(&second).unwrap(), "two");
+        let left: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(left[0].path(), second);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

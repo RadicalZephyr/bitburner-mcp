@@ -14,10 +14,10 @@ Ask Claude about your Bitburner game. It sees where you are, and gives you one s
 
 There are no automatic updates yet, so do this for each new version:
 
-1. Download the new `.mcpb` file and install it the same way, over the old one.
-2. Quit Claude Desktop, open it again, and start a new chat.
-
-If installing fails because a file is in use, quit Claude Desktop, wait a minute, and try again.
+1. Download the new `.mcpb` file.
+2. In Claude Desktop, turn the Bitburner extension off in **Settings > Extensions**, and wait a minute. Otherwise Windows can say `EPERM: operation not permitted`, because the old version is still running.
+3. Install the new file the same way as the first time, and make sure the extension is on.
+4. Start a new chat.
 
 You don't have to do anything in the game. The script there updates itself, and your answers and permissions stay as they are.
 

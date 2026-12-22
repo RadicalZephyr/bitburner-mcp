@@ -3,7 +3,7 @@
 // could download its script.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -37,6 +37,10 @@ const names = listed.map((tool) => tool.name).sort();
 const { platform_overrides: overrides, ...usual } = described.mcp_config;
 const { command, args } = { ...usual, ...overrides[process.platform] };
 await check(extension, command.replace('${__dirname}', extensionFolder), args, PORT);
+// An update deletes the old version, and the daemon is still running now. The
+// retries are for Windows, which takes a moment to let go of a program.
+rmSync(extensionFolder, { recursive: true, maxRetries: 5, retryDelay: 200 });
+console.log(`${extension} can be replaced`);
 
 const [archive, archiveFolder] = unpack(windows ? '-windows-x64.zip' : '-linux-x64.tar.gz');
 const plugin = join(archiveFolder, archive.replace(/\.(zip|tar\.gz)$/, ''));
