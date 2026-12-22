@@ -3,7 +3,8 @@ import type { NS } from '@ns';
 /**
  * The player's current state, without what a newcomer shouldn't see yet.
  * `getPlayer` also returns karma and entropy, which are spoilers, and dozens
- * of multipliers.
+ * of multipliers. Its playtime includes time offline, so it says how old the
+ * save is and nothing about progress.
  *
  * @param ns - Netscript API
  * @returns The parts of `getPlayer` worth showing
@@ -21,6 +22,5 @@ export function player(ns: NS) {
         location: all.location,
         jobs: all.jobs,
         factions: all.factions,
-        totalPlaytimeMs: all.totalPlaytime,
     };
 }

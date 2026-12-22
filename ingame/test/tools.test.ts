@@ -45,7 +45,7 @@ test('the game has exactly the tools in the catalog', () => {
     );
 });
 
-test('player leaves out spoilers and multipliers', () => {
+test('player leaves out spoilers, multipliers and playtime', () => {
     assert.deepEqual(player(nsWithIntelligence(0)), {
         money: 1000,
         hp: { current: 10, max: 10 },
@@ -54,7 +54,6 @@ test('player leaves out spoilers and multipliers', () => {
         location: 'Travel Agency',
         jobs: {},
         factions: ['CyberSec'],
-        totalPlaytimeMs: 60_000,
     });
 });
 
