@@ -104,7 +104,7 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
             const frame = parse(event.data);
             switch (frame?.type) {
                 case 'welcome':
-                    log('SUCCESS: connected');
+                    log(`SUCCESS: connected as version ${version}`);
                     break;
                 case 'outdated':
                     log(`INFO: updating from ${version} to ${frame.version}`);
