@@ -1,0 +1,16 @@
+[
+  {
+    "name": "player",
+    "description": "Read the current state of the player in the running Bitburner game: money, skills, HP, location, joined factions and jobs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Player",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  }
+]

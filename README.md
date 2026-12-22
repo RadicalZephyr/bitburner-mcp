@@ -4,8 +4,9 @@ An MCP server that lives inside a running Bitburner game, so a model can
 read and act on live game state through the Netscript API instead of
 guessing from screenshots or save files.
 
-Status: skeleton, 2026-09-24. The pipe works end to end for `ping` and
-nothing else.
+Status: skeleton, 2026-12-21. An MCP client can connect and list the
+tools, but the two halves don't talk to each other yet, so every call
+answers "Bitburner isn't connected".
 
 ## Shape
 
@@ -18,13 +19,15 @@ MCP client --stdio--> mcp-server (Rust, on the host) <--websocket-- mcp.js (Type
 - `ingame/` builds `dist/mcp.js`, a single-file Netscript script. It runs
   inside the game page and dials out to the MCP server.
 - `mcp-server/` builds `bitburner-mcp`. An MCP client spawns it and talks
-  MCP over stdio; it accepts the game's websocket.
+  MCP over stdio.
+- `tools.json` is the tool catalog, an array of MCP tool definitions
+  built into the MCP server.
 
-Today the MCP server only relays JSON-RPC lines both ways and the game
-answers everything. That's changing: the MCP server will own MCP (the
-handshake, the tool catalog, and a useful answer when the game isn't
-connected), and the game will only execute tools, over a small protocol
-of our own. `docs/notes/2026-09-24-what-were-building.md` has the why.
+The MCP server owns MCP: it answers the handshake, serves the tool
+catalog, and says what to do when the game isn't connected. The game will
+only execute tools, over a small protocol of our own. That protocol and
+the websocket listener come next, so for now `mcp.js` has nothing to
+connect to. `docs/notes/2026-09-24-what-were-building.md` has the why.
 
 The split exists because the game page cannot listen for connections.
 Bitburner's Electron 41 renderer runs with context isolation and a
@@ -73,19 +76,16 @@ copied `NetscriptDefinitions.d.ts`.
 cd mcp-server && cargo build --release
 ```
 
+`cargo test` runs the MCP tests. They need no game.
+
 ## Running
 
-1. Register the MCP server with your MCP client as a stdio server, e.g.
-   `claude mcp add bitburner -- /path/to/bitburner-mcp`. It listens
-   on `127.0.0.1:12526` (`BITBURNER_MCP_BIND` overrides) and logs to
-   stderr.
-2. Get `mcp.js` into the game: `bitburner-filesync` pointed at
-   `ingame/dist`, or paste it into the in-game editor.
-3. `run mcp.js` in the game terminal. It connects, and reconnects every
-   5s if the MCP server goes away. Kill the script to stop.
-4. Smoke test without a client: run the MCP server in a terminal and type
-   `{"jsonrpc":"2.0","id":1,"method":"ping"}`. The game answers
-   `{"jsonrpc":"2.0","id":1,"result":{}}`.
+Register the MCP server with your MCP client as a stdio server, e.g.
+`claude mcp add bitburner -- /path/to/bitburner-mcp`. It logs to stderr.
+
+To smoke test it without a client, run it in a terminal and type
+`{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers
+`{"jsonrpc":"2.0","id":1,"result":{}}`.
 
 ## Open questions
 

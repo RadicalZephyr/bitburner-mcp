@@ -126,3 +126,7 @@ MCP server owning MCP makes the switch easier, not harder.
   errors, and what a call in flight gets when the game drops.
 - Whether to build on an MCP crate such as `rmcp` or answer the handful of
   methods we need by hand.
+
+> **2026-12-21 (after the decision):** the last question is settled. We build on
+> `rmcp`. The tests run on the wire and use none of its types, so replacing it
+> stays cheap.
