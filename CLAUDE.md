@@ -23,17 +23,19 @@ Each half is built from its own directory. There is no root build.
 
 - `cargo build` (`--release` for the binary an MCP client should spawn)
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt` before committing
-- `cargo run` listens on `127.0.0.1:12526`; `BITBURNER_MCP_BIND` overrides. Logs go to stderr; stdout carries only JSON-RPC.
+- `cargo test`, or `cargo test <name>` for one. The tests in `tests/mcp.rs` are JSON lines over an in-memory stream; keep MCP crate types out of them, so they survive replacing the crate
+- `cargo run` speaks MCP on stdio. Logs go to stderr; stdout carries only JSON-RPC.
 
-No test runner is set up on either side yet. Once there is one, Rust is `cargo test <name>`; the TypeScript choice is still open.
+`ingame/` has no test runner yet, and the choice is still open.
 
-## How the pipe works
+## How the halves connect
 
-MCP client, stdio (newline-delimited JSON-RPC), MCP server, websocket (one message per text frame), `mcp.js`.
+MCP client, stdio (newline-delimited JSON-RPC), MCP server, websocket (not built yet), `mcp.js`.
 
-- Today the MCP server is still a relay that never parses MCP, and `ingame/src/main.ts` answers `ping` and rejects everything else with `-32601`. MCP is moving into `mcp-server/`; the game will only execute tools.
-- While the game is disconnected the MCP server holds client lines in a small backlog (one stashed line plus a 64-entry channel) and stops reading stdin beyond that. stdin EOF ends the process; the game dropping its socket does not, it just waits for a reconnect.
-- The port lives in exactly two places: `DEFAULT_BIND` in `mcp-server/src/main.rs` and `DEFAULT_URL` in `ingame/src/main.ts`. Change both.
+- The MCP server owns MCP (record 0002). `serve` in `mcp-server/src/lib.rs` runs it over any byte stream, and `mcp-server/src/mcp.rs` holds the handler, on top of `rmcp`.
+- `tools.json` at the repo root is the catalog, an array of MCP tool definitions embedded at build time.
+- The websocket listener and the game protocol are the next piece of work. Until then every tool call answers "not connected", and `ingame/src/main.ts` still has the old JSON-RPC stub, dialling a port (`DEFAULT_URL`) nothing listens on.
+- stdin EOF ends the process.
 
 ## Constraints from the game
 

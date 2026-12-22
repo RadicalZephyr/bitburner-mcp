@@ -108,3 +108,9 @@ Research is evidence, not a test. It is not expected to keep passing, and it
 has a scheduled exit:
 [`docs/decisions/experiments/README.md`](docs/decisions/experiments/README.md#retirement)
 says when and where it goes.
+
+## Testing the MCP server
+
+`mcp-server/tests/mcp.rs` tests what an MCP client sees, as JSON lines in and
+out of `serve`. Keep types from the MCP crate out of those tests. Replacing the
+crate is only cheap while they don't depend on it.
