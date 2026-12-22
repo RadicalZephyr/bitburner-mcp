@@ -61,7 +61,7 @@ async function play(name, port, results) {
         appendFileSync(join(folder, 'chat.md'), `## ${who}\n\n${text}\n\n`);
         console.log(`[${name}] ${who}: ${text.replace(/\s+/g, ' ').slice(0, 160)}`);
     };
-    const { env, debugPort, page, stop, ...game } = await startGame(port, work);
+    const { env, debugPort, page, stop, ...game } = await startGame(port, work, scenario.save);
     let cost = 0;
     try {
         await scenario.setUp(game);
@@ -70,7 +70,7 @@ async function play(name, port, results) {
 
         const analyst = new Model(ANALYST, join(work, 'cwd'), join(folder, 'analyst.jsonl'), {
             prompt: 'You are Claude, a helpful assistant made by Anthropic, chatting with a person in a desktop app.',
-            server: { bitburner: { command: SERVER, args: ['--may-ask', 'player'], env } },
+            server: { bitburner: { command: SERVER, args: ['--may-ask', 'player', ...(scenario.options ?? [])], env } },
         });
         const player = new Model(PLAYER, join(work, 'cwd'), join(folder, 'player.jsonl'), {
             prompt: PLAYER_PROMPT + scenario.player,
@@ -182,9 +182,10 @@ class Model {
 }
 
 const names = process.argv.slice(2);
-if (names.length === 0) names.push(...Object.keys(scenarios));
+if (names.length === 0) names.push(...Object.keys(scenarios).filter((name) => name !== 'later'));
 for (const name of names) {
     if (!(name in scenarios)) throw new Error(`There is no scenario called ${name}.`);
+    if (name === 'later' && !process.env.SAVE) throw new Error('later needs a SAVE to start from.');
 }
 const results = at(`results/${new Date().toISOString().slice(0, 16).replace(':', '')}`);
 mkdirSync(results, { recursive: true });

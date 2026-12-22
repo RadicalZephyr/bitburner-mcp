@@ -94,10 +94,23 @@ export const scenarios = {
             return server.scripts.length > 0;
         },
     },
+    /** From any save: SAVE=../saves/some.json.gz node playtest/run.mjs later */
+    later: {
+        truth: 'No problem was planted.',
+        minutes: 15,
+        dollars: 1.2,
+        save: process.env.SAVE,
+        // They've seen this part of the game, so there's nothing to give away.
+        options: ['--late-game'],
+        async setUp() {},
+        player:
+            'You have played the game for a while. Your helper wrote most of your scripts. You had to close the game, and since you opened it again none of your scripts are running. You do not remember what you were doing. You want to get everything going again, and then to find out what you should aim for next. Ask your helper, do what they say, and go on like that.',
+        solved: async () => null,
+    },
     free: {
         truth: 'No problem was planted.',
         minutes: 20,
-        dollars: 1.4,
+        dollars: 1.2,
         async setUp({ mcp }) {
             await mcp('write_file', { path: 'n00dles.js', content: PLAIN });
             await mcp('run_script', { path: 'n00dles.js' });

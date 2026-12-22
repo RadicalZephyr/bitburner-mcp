@@ -22,6 +22,18 @@ It needs Node 22, a release build of the server, the `claude` CLI and Chromium.
 most one scenario may cost, 0.8 dollars if you don't set it. It can go over by
 one message and the interview at the end.
 
+## Starting from a save
+
+```bash
+SAVE=../saves/some.json.gz node playtest/run.mjs later
+```
+
+`SAVE` is an export from the game. The playtest only reads it, and loads a copy
+where nothing is running and nothing starts by itself (`saves.mjs`). Otherwise
+the `mcp.js` in it would connect to the daemon of whoever plays that save, and
+take the place of their real game. The browser can't reach the usual ports
+either.
+
 ## Checking `screen`
 
 `node playtest/screen.mjs` starts a game, goes through some of its pages, and
