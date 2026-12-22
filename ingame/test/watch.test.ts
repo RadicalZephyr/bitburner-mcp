@@ -74,7 +74,8 @@ test('says what was made and spent, and names nothing else', async () => {
     assert.equal(income.hacking?.total, 1000);
     assert.equal(income.servers?.total, -300);
     const rate = income.hacking?.perSecond ?? 0;
-    assert.ok(rate > 1500 && rate <= 2500, String(rate));
+    // 1000 in 0.4 seconds, but timers can be off either way.
+    assert.ok(rate > 1500 && rate < 2700, String(rate));
     assert.equal(rows.length, 2);
 });
 

@@ -1,19 +1,22 @@
-//! Checks that there's a game script to build in, and lists the guide's pages.
+//! Checks that what `ingame/` builds is there to build in, and lists the guide's pages.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
 const SCRIPT: &str = "../ingame/dist/mcp/mcp.js";
+const API: &str = "../ingame/generated/api.json";
 const GUIDE: &str = "../guide";
 
 fn main() -> io::Result<()> {
-    println!("cargo::rerun-if-changed={SCRIPT}");
-    if !Path::new(SCRIPT).exists() {
-        println!(
-            "cargo::error=the game script isn't built yet: run `npm install && npm run build` \
-             in ingame/ first, or `mise run build` at the root"
-        );
+    for built in [SCRIPT, API] {
+        println!("cargo::rerun-if-changed={built}");
+        if !Path::new(built).exists() {
+            println!(
+                "cargo::error=the game script isn't built yet: run `npm install && npm run build` \
+                 in ingame/ first, or `mise run build` at the root"
+            );
+        }
     }
 
     println!("cargo::rerun-if-changed={GUIDE}");

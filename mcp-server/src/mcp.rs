@@ -14,7 +14,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use crate::catalog::{Catalog, RunsIn, Session, Tier};
 use crate::game::Game;
 use crate::sync::{self, Sync};
-use crate::{guide, scripts_folder};
+use crate::{api, guide, scripts_folder};
 
 /// Serve MCP over a byte stream until the client closes it, with
 /// what `session` allows, running tools in `game`. Messages are newline-delimited JSON-RPC.
@@ -58,6 +58,7 @@ impl McpServer {
             ("read_guide", _) => {
                 guide::read(path("page"), self.session.late_game).map(Value::String)
             }
+            ("read_api", _) => api::read(path("name"), self.session.late_game).map(Value::String),
             ("push_script", Some(folder)) => {
                 let path = path("path").unwrap_or_default();
                 let content = scripts_folder::read(folder, path)

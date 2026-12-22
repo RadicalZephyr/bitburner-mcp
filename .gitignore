@@ -1,6 +1,7 @@
 # ingame/ (TypeScript)
 ingame/node_modules/
 ingame/dist/
+ingame/generated/
 
 # mcp-server/ (Rust)
 mcp-server/target/

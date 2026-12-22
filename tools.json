@@ -22,6 +22,27 @@
   },
   {
     "tier": "analyst",
+    "runs_in": "daemon",
+    "name": "read_api",
+    "description": "Look up the `ns` functions that Bitburner scripts use, in the reference for the version of the game this server was made for: what they take and return, what they do and how much RAM they cost. Check here before using a function you aren't sure of. Without `name` it lists everything there is. This works while the game is closed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "A function, a group of functions or a type, for example `hack`, `stock`, `stock.buyStock` or `Server`"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Look up ns functions",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
     "name": "player",
     "description": "Read the current state of the player in the running Bitburner game: money, skills, HP, location, joined factions and jobs.",
     "inputSchema": {

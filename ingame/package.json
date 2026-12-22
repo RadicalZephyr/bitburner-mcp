@@ -5,7 +5,7 @@
     "description": "Runs the MCP server's tools inside Bitburner, as a Netscript script",
     "type": "module",
     "scripts": {
-        "build": "vite build",
+        "build": "vite build && node build/api.ts",
         "watch": "vite build --watch",
         "typecheck": "tsc --noEmit && tsc --noEmit -p test",
         "test": "node --test",

@@ -1,4 +1,4 @@
-//! The guide, and the promise that comes with it: a new player's session never
+//! The guide and the API reference, and the promise that comes with it: a new player's session never
 //! learns from us what comes later in the game.
 
 mod common;
@@ -12,7 +12,7 @@ const TIERS: [Tier; 3] = [Tier::Analyst, Tier::Writer, Tier::Player];
 
 /// Names and phrases from later in the game, in lower case. Players find out
 /// what these are by playing, and that includes that they exist.
-const LATE: [&str; 27] = [
+const LATE: [&str; 31] = [
     "bitnode",
     "bit node",
     "bitverse",
@@ -40,6 +40,10 @@ const LATE: [&str; 27] = [
     "late-game",
     "spoil",
     "advanced/",
+    "fragment",
+    "flum3",
+    "hashes",
+    "sf-",
 ];
 
 async fn start(tier: Tier, late_game: bool) -> (Daemon, Client) {
@@ -164,8 +168,20 @@ async fn nothing_a_new_player_gets_looks_ahead() {
             received.push((page, text));
         }
 
+        for name in api_names() {
+            let response = client.call("read_api", json!({"name": name})).await;
+            if response["result"]["isError"] != true {
+                received.push((name, result_text(&response).to_owned()));
+            }
+        }
+        let index = client.call("read_api", json!({})).await;
+        received.push(("api".to_owned(), index.to_string()));
+
         for (what, text) in received {
-            let text = text.to_lowercase();
+            // The CIA is just a place to work.
+            let text = text
+                .to_lowercase()
+                .replace("central intelligence agency", "");
             for term in LATE {
                 assert!(!text.contains(term), "{what} says {term:?}");
             }
@@ -187,4 +203,68 @@ async fn links_lead_to_pages_you_can_open() {
             }
         }
     }
+}
+
+/// Every name in the API, late ones included.
+fn api_names() -> Vec<String> {
+    let api: Value =
+        serde_json::from_str(include_str!("../../ingame/generated/api.json")).expect("JSON");
+    let pages = api["late"]["pages"].as_object().expect("pages");
+    pages.keys().cloned().collect()
+}
+
+async fn look_up(client: &mut Client, name: &str) -> String {
+    let response = client.call("read_api", json!({"name": name})).await;
+    assert_ne!(response["result"]["isError"], true, "{response}");
+    result_text(&response).to_owned()
+}
+
+#[tokio::test]
+async fn the_api_works_without_a_game() {
+    let (_daemon, mut client) = start(Tier::Analyst, false).await;
+
+    let list = client.call("read_api", json!({})).await;
+    assert!(result_text(&list).contains("getServerMaxMoney"));
+    let hack = look_up(&mut client, "hack").await;
+    assert!(hack.starts_with("ns.hack(host"), "{hack}");
+    assert!(hack.contains("RAM cost: 0.1 GB"), "{hack}");
+    assert!(hack.contains("interface BasicHGWOptions"), "{hack}");
+    assert_eq!(look_up(&mut client, "ns.hack()").await, hack);
+    let stock = look_up(&mut client, "stock").await;
+    assert!(stock.contains("stock.buyStock(sym"), "{stock}");
+    assert!(look_up(&mut client, "Server").await.contains("hostname"));
+}
+
+#[tokio::test]
+async fn a_late_function_looks_like_a_typo() {
+    let (_daemon, mut client) = start(Tier::Player, false).await;
+    let mut answers = Vec::new();
+    for name in [
+        "nonsense",
+        "singularity",
+        "gang.createGang",
+        "createGang",
+        "hacknet.numHashes",
+        "getBitNodeMultipliers",
+        "SleeveTask",
+    ] {
+        let response = client.call("read_api", json!({"name": name})).await;
+        answers.push(error_text(&response).replace(name, "NAME"));
+    }
+    answers.dedup();
+    assert_eq!(answers.len(), 1, "{answers:?}");
+
+    let (_daemon, mut client) = start(Tier::Player, true).await;
+    look_up(&mut client, "gang.createGang").await;
+    look_up(&mut client, "singularity").await;
+}
+
+#[tokio::test]
+async fn a_name_without_its_group_gets_a_suggestion() {
+    let (_daemon, mut client) = start(Tier::Writer, false).await;
+
+    let response = client.call("read_api", json!({"name": "buystock"})).await;
+
+    let error = error_text(&response);
+    assert!(error.ends_with("Did you mean stock.buyStock?"), "{error}");
 }

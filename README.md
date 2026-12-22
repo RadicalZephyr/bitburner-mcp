@@ -104,8 +104,8 @@ that order.
    always wins, so an edit made in the game's own editor gets lost, and
    nothing is ever deleted from the game.
 
-   Every tier has the guide, which is the game's own docs. It assumes a new
-   player, and leaves out what comes later in the game. If you've been
+   Every tier has the guide, which is the game's own docs, and a reference
+   for the `ns` functions. They assume a new player, and leave out what comes later in the game. If you've been
    there, add `--late-game` for the rest of it.
 2. Get `mcp/mcp.js` into the game: `bitburner-filesync` pointed at
    `ingame/dist`, or paste it into the in-game editor under that name.

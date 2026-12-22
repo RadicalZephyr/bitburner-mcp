@@ -132,7 +132,9 @@ something to give away. Clients can show players what a model reads and thinks,
 so don't tell it what to keep quiet about either: say what to do instead.
 
 `mcp-server/tests/guide.rs` checks everything a new player's session can get.
-The terms it looks for are only the ones we thought of. After changing the
+The terms it looks for are only the ones we thought of, and so are the ones in
+`ingame/build/api.ts`, which leaves late functions out of `read_api`. Read what's
+new when you refresh the guide or `NetscriptDefinitions.d.ts`. After changing the
 instructions or our own pages in `guide/early/about/`, ask a model how the game
 ends, how long it is and whether there's a twist, several times each.
 

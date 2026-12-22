@@ -8,6 +8,7 @@
 //! The game page can't listen for connections, so the in-game script dials out
 //! to the daemon over a websocket. `protocol` has the frames.
 
+mod api;
 mod catalog;
 mod daemon;
 mod game;

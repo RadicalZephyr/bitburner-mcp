@@ -214,6 +214,7 @@ fn each_tier_has_the_tools_it_promises() {
         names("analyst"),
         [
             "read_guide",
+            "read_api",
             "player",
             "servers",
             "watch",
