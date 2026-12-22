@@ -202,3 +202,16 @@ test('says what to do when home has no room at all', async () => {
 
     await assert.rejects(look({ hosts: ['near'] }), /0\.35GB more.*`kill`/s);
 });
+
+test('says how much of home is ours and how much is left', async () => {
+    const { look } = start();
+
+    const [near, home] = (await look({ hosts: ['near', 'home'] })) as {
+        freeRam?: number;
+        usedByMcp?: number;
+    }[];
+
+    assert.equal(home?.freeRam, 2.05);
+    assert.equal(home?.usedByMcp, 2.85);
+    assert.equal(near?.freeRam, undefined);
+});

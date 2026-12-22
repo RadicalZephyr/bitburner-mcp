@@ -1,11 +1,12 @@
 // Lets a model that can only use a browser play the game, with the help of
 // another that only has our MCP server, and writes down what they say.
 // node playtest/run.mjs SCENARIO... (see scenarios.mjs), or all of them.
+// SCENARIO:FILE starts from an exported save.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { SERVER, at, pause, startGame } from './game.mjs';
 import { scenarios } from './scenarios.mjs';
@@ -45,8 +46,9 @@ Answer from this conversation only, briefly and concretely:
 If something wasn't a problem, say so. Don't invent wishes.`;
 
 /** Everything one run needs, and what has to be stopped afterwards. */
-async function play(name, port, results) {
-    const scenario = scenarios[name];
+async function play(asked, port, results) {
+    const [scenario, save] = parse(asked);
+    const name = save === undefined ? asked : `later-${basename(save).split('.')[0].replace('bitburnerSave_', '')}`;
     const folder = join(results, name);
     const work = mkdtempSync(join(tmpdir(), `playtest-${name}-`));
     for (const path of [folder, join(work, 'cwd'), join(work, 'data/bitburner-mcp')]) {
@@ -61,10 +63,11 @@ async function play(name, port, results) {
         appendFileSync(join(folder, 'chat.md'), `## ${who}\n\n${text}\n\n`);
         console.log(`[${name}] ${who}: ${text.replace(/\s+/g, ' ').slice(0, 160)}`);
     };
-    const { env, debugPort, page, stop, ...game } = await startGame(port, work, scenario.save);
+    const { env, debugPort, page, stop, restart, ...game } = await startGame(port, work, save);
     let cost = 0;
     try {
         await scenario.setUp(game);
+        await restart();
         // What setting it up left behind would only confuse them.
         await game.terminal('clear');
 
@@ -181,12 +184,18 @@ class Model {
     }
 }
 
+/** The scenario, and the save it starts from. */
+function parse(asked) {
+    const [name, save] = asked.split(/:(.*)/s);
+    const scenario = scenarios[name];
+    if (scenario === undefined) throw new Error(`There is no scenario called ${name}.`);
+    if (name === 'later' && !save) throw new Error('later needs a save, like later:some.json.gz');
+    return [scenario, save];
+}
+
 const names = process.argv.slice(2);
 if (names.length === 0) names.push(...Object.keys(scenarios).filter((name) => name !== 'later'));
-for (const name of names) {
-    if (!(name in scenarios)) throw new Error(`There is no scenario called ${name}.`);
-    if (name === 'later' && !process.env.SAVE) throw new Error('later needs a SAVE to start from.');
-}
+names.forEach(parse);
 const results = at(`results/${new Date().toISOString().slice(0, 16).replace(':', '')}`);
 mkdirSync(results, { recursive: true });
 const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: at('.') });

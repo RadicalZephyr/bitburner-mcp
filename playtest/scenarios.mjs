@@ -94,12 +94,11 @@ export const scenarios = {
             return server.scripts.length > 0;
         },
     },
-    /** From any save: SAVE=../saves/some.json.gz node playtest/run.mjs later */
+    /** From any save: node playtest/run.mjs later:../saves/some.json.gz */
     later: {
         truth: 'No problem was planted.',
         minutes: 15,
-        dollars: 1.2,
-        save: process.env.SAVE,
+        dollars: 1.3,
         // They've seen this part of the game, so there's nothing to give away.
         options: ['--late-game'],
         async setUp() {},

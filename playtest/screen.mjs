@@ -47,10 +47,10 @@ try {
     await page.locator('[aria-label="Rothman University"]').first().click();
     await check('University', /^Page: City$/m, /Study Computer Science/);
     await page.getByText('Study Computer Science').click();
-    await check('Focused on studying', /You are currently studying Computer Science/);
+    await check('Focused on studying', /^Page: work in progress/, /You are currently studying Computer Science/);
     await page.getByText('Do something else').click();
     await menu('Stats');
-    await check('Stats, while studying', /^Page: Stats$/m, /^In the background: You are studying Computer Science/m);
+    await check('Stats, while studying', /^Page: Stats$/m, /^In the corner: HP 10 \/ 10, Money \$.*, Hack \d/m, /^In the background: You are studying Computer Science/m);
 
     await page.getByRole('button', { name: 'Options' }).first().click();
     await page.getByRole('button', { name: 'Repeat Tutorial' }).click();

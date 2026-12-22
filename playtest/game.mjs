@@ -79,12 +79,22 @@ export async function startGame(port, work, save) {
         }
         await terminal(`wget http://localhost:${port}/mcp.js mcp/mcp.js`);
         await pause(1500);
-        await terminal(`run mcp/mcp.js ws://localhost:${port}`);
-        for (let i = 0; i < 40; i++) {
-            if ((await setup.call('player', {})).startsWith('{')) break;
+        const url = `ws://localhost:${port}`;
+        const run = async () => {
+            await terminal(`run mcp/mcp.js ${url}`);
             await pause(500);
-        }
-        return { env, debugPort, page, terminal, mcp: setup.call, stop };
+            for (let i = 0; i < 40; i++) {
+                if ((await setup.call('player', {})).startsWith('{')) break;
+                await pause(500);
+            }
+        };
+        await run();
+        /** `mcp.js` never gives back the RAM that setting things up took. */
+        const restart = async () => {
+            await terminal(`kill mcp/mcp.js ${url}`);
+            await run();
+        };
+        return { restart, env, debugPort, page, terminal, mcp: setup.call, stop };
     } catch (error) {
         await stop();
         throw error;

@@ -72,7 +72,12 @@ function overview(...rows: string[]): Element {
         closest: () => ({ previousElementSibling: last }),
     });
     const text = ['Overview', 'HP', ...rows].join('\n');
-    return element(text, { button: rows.length > 0 ? [focus] : [] });
+    const stat = (...cells: string[]) =>
+        element('', { children: cells.map((cell) => element(cell)) });
+    return element(text, {
+        button: rows.length > 0 ? [focus] : [],
+        tr: [stat('HP ', '10 / 10'), stat('', ''), stat('Money', '$1.262k')],
+    });
 }
 
 test('says what they are doing in the background', () => {
@@ -81,9 +86,12 @@ test('says what they are doing in the background', () => {
 
     assert.equal(
         see(overview('You are studying Computer Science', '12 seconds')),
-        'Page: City\nIn the background: You are studying Computer Science, 12 seconds\n\nSector-12',
+        'Page: City\nIn the corner: HP 10 / 10, Money $1.262k\nIn the background: You are studying Computer Science, 12 seconds\n\nSector-12',
     );
-    assert.equal(see(overview()), 'Page: City\n\nSector-12');
+    assert.equal(
+        see(overview()),
+        'Page: City\nIn the corner: HP 10 / 10, Money $1.262k\n\nSector-12',
+    );
     assert.match(String(see(element('Overview'))), /can't tell/);
 });
 
@@ -91,6 +99,14 @@ test('a page it does not know still gives its text', () => {
     const screen = createScreen(() => page([element('Something new')]));
 
     assert.equal(screen({}), 'Page: unknown\n\nSomething new');
+});
+
+test('says that work hides the menu', () => {
+    const work =
+        'You are attempting to shoplift\nDo something else simultaneously';
+    const screen = createScreen(() => page([element(work)]));
+
+    assert.match(String(screen({})), /^Page: work in progress, which hides/);
 });
 
 test('puts a box that is in the way first', () => {

@@ -5,10 +5,16 @@ const TERMINAL_LINES = 40;
 /** How much of a page that we don't treat specially. */
 const MAX_TEXT = 4_000;
 
+/** The button that brings the menu back while they're focused on work. */
+const UNFOCUS = 'Do something else simultaneously';
+const FOCUSED = `work in progress, which hides the menu until they click "${UNFOCUS}" or stop`;
+
 /** What's on the screen, as far as someone helping the player needs it. */
 export interface Seen {
     /** What's highlighted in the menu. It isn't there while they focus on work. */
     page?: string | undefined;
+    /** The numbers in the corner. They can be a moment behind the game's own. */
+    stats?: string | undefined;
     /** What they're doing in the background, in the game's words. */
     doing?: string | undefined;
     /** Boxes over everything else. */
@@ -75,6 +81,7 @@ export function look(page: Document): Seen {
         page: menu
             ? textOf(menu.querySelector('[class*="active"]'))
             : undefined,
+        stats: statsIn(overview),
         doing: activity(overview),
         dialogs: [...page.querySelectorAll('.MuiModal-root')]
             .filter(isVisible)
@@ -100,6 +107,7 @@ export function look(page: Document): Seen {
         seen.terminal = { lines, typed };
     } else {
         seen.text = text;
+        if (!menu && text.includes(UNFOCUS)) seen.page = FOCUSED;
     }
     return seen;
 }
@@ -120,6 +128,15 @@ function activity(overview: Element | undefined): string | undefined {
     const header = details?.previousElementSibling;
     const text = tidy(`${textOf(header)}\n${textOf(details)}`);
     return text.replaceAll('\n', ', ') || undefined;
+}
+
+/** Like "Money $1.262k", from the rows of the overview that have two cells. */
+function statsIn(overview: Element | undefined): string | undefined {
+    const rows = [...(overview?.querySelectorAll('tr') ?? [])]
+        .map((row) => [...row.children].map((cell) => tidy(textOf(cell))))
+        .map((cells) => cells.filter((text) => text !== ''))
+        .filter((cells) => cells.length === 2);
+    return rows.map((cells) => cells.join(' ')).join(', ') || undefined;
 }
 
 function readEditor(editor: Element, around: string): Editor {
@@ -190,6 +207,7 @@ export function describe(seen: Seen): string {
     }
 
     const about = [`Page: ${seen.page || 'unknown'}`];
+    if (seen.stats) about.push(`In the corner: ${seen.stats}`);
     if (seen.doing) about.push(`In the background: ${seen.doing}`);
     for (const { title, covers } of seen.windows) {
         const where = covers

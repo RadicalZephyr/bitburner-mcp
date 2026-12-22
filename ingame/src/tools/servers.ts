@@ -50,24 +50,49 @@ export function createServers(
         });
     }
 
-    return async ({ hosts, summary }) => {
-        const asked = (hosts ?? []) as string[];
-        const detailed = summary !== true && asked.length > 0;
-        const look = detailed
-            ? detailsOf(asked)
-            : summary === true
-              ? totalsOf(asked)
-              : SURVEY;
+    /** What's left on home, and how much of it we're using ourselves. */
+    async function withOurShare(rows: unknown): Promise<unknown> {
+        const home = (rows as Home[]).find(({ host }) => host === 'home');
+        if (home?.maxRam === undefined || home.usedRam === undefined) {
+            return rows;
+        }
+        const round = (gb: number) => Math.round(gb * 100) / 100;
+        home.freeRam = round(home.maxRam - home.usedRam);
+        home.usedByMcp = round(await queue(() => ns.ramOverride()));
+        return rows;
+    }
+
+    /**
+     * @param want - What to look at
+     * @param less - What to look at when there's too little RAM for that
+     */
+    async function look(want: Look, less?: Look): Promise<unknown> {
         try {
-            if (onDemand.has('run')) return await apart(look);
+            if (onDemand.has('run')) return await apart(want);
         } catch (thrown) {
             if (!(thrown instanceof NotStarted)) throw thrown;
         }
-        // What's running matters most when there's no room for the rest.
         const tight =
-            detailed && !(await queue(() => onDemand.fits(...look.names)));
-        return fromHere(tight ? runningOn(asked) : look);
+            less !== undefined
+            && !(await queue(() => onDemand.fits(...want.names)));
+        return fromHere(tight ? less : want);
+    }
+
+    return async ({ hosts, summary }) => {
+        const asked = (hosts ?? []) as string[];
+        if (summary === true) return look(totalsOf(asked));
+        if (asked.length === 0) return look(SURVEY);
+        return withOurShare(await look(detailsOf(asked), runningOn(asked)));
     };
+}
+
+/** The part of a row that says how much RAM home has. */
+interface Home {
+    host: string;
+    maxRam?: number;
+    usedRam?: number;
+    freeRam?: number;
+    usedByMcp?: number;
 }
 
 /** What a script of its own has to leave out of what it sees. */
