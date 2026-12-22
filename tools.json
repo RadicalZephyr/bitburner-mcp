@@ -58,6 +58,28 @@
   },
   {
     "tier": "analyst",
+    "name": "script_log",
+    "description": "Read what a script in the running Bitburner game has written to its log, by its `pid`, which `servers` lists. Works for a script that's running on any server, and for one that ended recently. The log has what the script wrote with `ns.print`, and by default what each `ns` call did. Text from `ns.tprint` only goes to the terminal.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pid": { "type": "number", "description": "The script's pid" },
+        "lines": {
+          "type": "number",
+          "description": "How many lines to return, from the end. 50 if you leave it out"
+        }
+      },
+      "required": ["pid"],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Read a script's log",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
     "name": "list_files",
     "description": "List the files on the player's home server in Bitburner: scripts, text files, programs, messages and coding contracts. Everything under `mcp/` belongs to this MCP server, not to the player.",
     "inputSchema": {

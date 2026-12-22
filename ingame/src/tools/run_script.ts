@@ -4,6 +4,7 @@ import { OURS, type Files } from '../files.ts';
 import type { Queue } from '../queue.ts';
 import type { Runner } from '../runner.ts';
 import type { Scripts } from '../scripts.ts';
+import { LINES, watch, type Watched } from '../watch.ts';
 
 type Args = NS['args'];
 
@@ -13,9 +14,6 @@ const STEP = 'mcp/run_script.js';
 const DEFAULT_WAIT = 2;
 /** The runner stops a step at 25 seconds. */
 const MAX_WAIT = 20;
-
-/** The most lines of a script's log to return: the last ones. */
-const LINES = 50;
 
 /**
  * Make the tool that starts a script on any server, after bringing its files
@@ -86,8 +84,9 @@ export function createRunScript(
             otherCopies: copies.filter((copy) => !stopped.includes(copy)),
         };
         try {
-            const { value } = await runner(STEP, watch(pid, wait));
-            return { ...result, ...(value as object) };
+            const { value } = await runner(STEP, watch(pid, wait, LINES));
+            const { running, log } = value as Watched;
+            return { ...result, running, log };
         } catch (thrown) {
             // It did start, and that mustn't get lost.
             const problem = (thrown as Error).message;
@@ -141,16 +140,4 @@ export function start(
 ns.enableLog('ALL');
 ns.clearLog();
 return ns.exec(${call});`;
-}
-
-/** Wait for it to end, but not for long, and get its log either way. */
-export function watch(pid: number, seconds: number): string {
-    return `
-const end = Date.now() + ${seconds * 1000};
-let running;
-while ((running = ns.isRunning(${pid})) && Date.now() < end) await ns.sleep(100);
-const log = running
-    ? ns.getScriptLogs(${pid})
-    : (ns.getRecentScripts().find(({ pid }) => pid === ${pid})?.logs ?? []);
-return { running, log: log.slice(-${LINES}) };`;
 }

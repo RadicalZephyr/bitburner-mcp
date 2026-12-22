@@ -215,6 +215,7 @@ fn each_tier_has_the_tools_it_promises() {
             "read_guide",
             "player",
             "servers",
+            "script_log",
             "list_files",
             "read_file",
             "check_ram"

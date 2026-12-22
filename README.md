@@ -87,7 +87,7 @@ that order.
    That gives the client the analyst tier. Add `--tier` and another one
    after the path for more. Each has everything the ones before it do:
 
-   - `analyst` reads the player's state, servers and files, and never
+   - `analyst` reads the player's state, servers, files and logs, and never
      changes anything of theirs.
    - `writer` also writes files, but you run them. It has to say so to
      replace one.

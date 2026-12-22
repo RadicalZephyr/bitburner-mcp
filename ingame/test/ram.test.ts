@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { wrap } from '../src/runner.ts';
-import { prepare, start, watch } from '../src/tools/run_script.ts';
+import { watch } from '../src/watch.ts';
+import { prepare, start } from '../src/tools/run_script.ts';
 import { detailsOf, SURVEY } from '../src/tools/servers.ts';
 
 const root = new URL('../', import.meta.url);
@@ -101,7 +102,7 @@ test('no step of starting a script needs more than 3GB', () => {
     ]);
     assert.deepEqual(names(prepare('home', 'a.js', [])), ['ps']);
     assert.deepEqual(names(start('x', 'a.js', 1, [])), ['exec']); // 1.3
-    assert.deepEqual(names(watch(1, 1)), [
+    assert.deepEqual(names(watch(1, 1, 1)), [
         'getRecentScripts', // 0.2
         'isRunning', // 0.1
     ]);
