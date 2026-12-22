@@ -35,7 +35,7 @@ The MCP server has `ingame/dist/mcp/mcp.js` built in, so build `ingame/` before 
 MCP client, stdio (newline-delimited JSON-RPC), shim, websocket, daemon, websocket (one JSON frame per text message), `mcp.js`.
 
 - The MCP server is one daemon behind a stdio shim per session (record 0003). The daemon (`mcp-server/src/daemon.rs`) owns MCP (record 0002), with the handler in `mcp-server/src/mcp.rs` on top of `rmcp`. The shim (`mcp-server/src/shim.rs`) relays, starts the daemon, and fails open requests when it goes away. Keep it small, and put behaviour in the daemon.
-- One port for everything: the game at `/`, shims at `/client`, `restart` at `/stop`. The daemon exits after a minute without shims.
+- One port for everything: the game at `/`, shims at `/client`, `restart` at `/stop`. The first time, the game downloads `mcp.js` from `/mcp.js` with `wget` (`mcp-server/src/install.rs`), which is the only plain HTTP we speak. The daemon exits after a minute without shims.
 - `tools.json` at the repo root is the catalog, an array of MCP tool definitions embedded at build time, each with a `tier`. `mcp-server/src/catalog.rs` filters by tier and checks arguments. It only knows required, known and typed arguments, and lists of simple values, and refuses to load a schema that uses more.
 - `guide/` is the game's docs, built into the daemon and served by `read_guide`, which it answers itself (`"runs_in": "daemon"`). `guide/README.md` says how to refresh them.
 - `read_api` is the reference for `ns`, and the daemon answers it too. `ingame/build/api.ts` makes it from `NetscriptDefinitions.d.ts` during `npm run build`, once complete and once for new players. `LATE` in there says what new players don't get, so look at what's new when the definitions are refreshed.
@@ -49,12 +49,12 @@ MCP client, stdio (newline-delimited JSON-RPC), shim, websocket, daemon, websock
 - The release version is in `Cargo.toml` and `ingame/package.json`, which move together. A test checks it.
 - The MCP server sends calls as they come and matches answers by id. Keeping `ns` calls from overlapping is the game's job.
 - One game at a time, and the newest wins; the old one gets `replaced` and must not reconnect. Calls are never retried, because a failed one may still have happened.
-- `admit` in `mcp-server/src/daemon.rs` checks `Origin`, so web pages can't pose as the game or act as a client.
+- `admit` in `mcp-server/src/daemon.rs` checks `Origin`, so web pages can't pose as the game or act as a client. `/mcp.js` follows the same rule.
 - In the game, `ingame/src/connection.ts` speaks the protocol and `ingame/src/tools/` has one file per tool. A test checks that the tools match `tools.json`. Calls can overlap, so a tool queues its own `ns` calls.
 - `ingame/src/runner.ts` runs code as a script of its own, so its mistakes can't kill `mcp.js` and it gets its own RAM, which comes back afterwards. `run_code` runs what it's given that way. So does `servers`, and `run_script` in several steps to keep each one under 3GB, and so should any new tool that needs more than a little RAM, because `mcp.js` never gives back what it claims. Their code is text, or `mcp.js` would be charged for the names in it.
 - A call gets 30 seconds from the daemon, and a script 25 from the runner. A tool that's slow on purpose, like `watch`, needs both `may_take_seconds` in `tools.json` and the runner's `extraMs`. It also has to pass on its `signal`, so that its script stops when the call is cancelled.
 - `ingame/src/on_demand.ts` has the `ns` functions we only pay for once they're used, by claiming RAM with `ns.ramOverride`. That keeps `mcp.js` at 2.1GB until then. Add any that not every session needs there, as strings.
-- The port lives in exactly two places: `DEFAULT_BIND` in `mcp-server/src/main.rs` and `DEFAULT_URL` in `ingame/src/main.ts`. Change both.
+- The port lives in exactly two places: `DEFAULT_PORT` in `mcp-server/src/install.rs` and `DEFAULT_URL` in `ingame/src/main.ts`. Change both.
 - stdin EOF ends the shim. The game gets 6 seconds to find a new daemon before a call says it isn't connected; keep that above `RECONNECT_MS` in `ingame/src/main.ts`.
 
 ## Constraints from the game

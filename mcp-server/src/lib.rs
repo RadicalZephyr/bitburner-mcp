@@ -14,6 +14,7 @@ mod daemon;
 mod game;
 mod game_link;
 mod guide;
+mod install;
 mod mcp;
 mod protocol;
 mod script;
@@ -23,5 +24,6 @@ mod sync;
 
 pub use crate::catalog::{Session, Tier};
 pub use crate::daemon::{DaemonOptions, daemon};
+pub use crate::install::DEFAULT_PORT;
 pub use crate::script::GameScript;
 pub use crate::shim::{shim, stop};

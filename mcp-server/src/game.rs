@@ -9,6 +9,7 @@ use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::install;
 use crate::protocol::ToGame;
 use crate::script::GameScript;
 
@@ -39,6 +40,8 @@ struct State {
     next_id: u64,
     /// How many calls are waiting that are slow on purpose.
     slow_calls: usize,
+    /// Where the game finds us.
+    port: u16,
 }
 
 /// A slow call, for as long as someone waits for it. If they stop before it's
@@ -91,11 +94,19 @@ struct Connection {
 /// one that thinks the job is its own goes off troubleshooting.
 #[derive(Debug)]
 pub(crate) enum CallError {
-    NotConnected,
+    NotConnected {
+        /// Ours, for the player to connect to.
+        port: u16,
+    },
     Updating,
     CannotUpdate(String),
-    Dropped { tool: String },
-    TimedOut { tool: String, after: Duration },
+    Dropped {
+        tool: String,
+    },
+    TimedOut {
+        tool: String,
+        after: Duration,
+    },
     Failed(String),
     Cancelled,
 }
@@ -103,10 +114,16 @@ pub(crate) enum CallError {
 impl fmt::Display for CallError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotConnected => f.write_str(
-                "Bitburner isn't connected. Ask the player to open the game and run `mcp/mcp.js` \
-                 in its terminal. Only they can do that, so don't troubleshoot or retry: tell \
-                 them, and wait until they say it's running.",
+            Self::NotConnected { port } => write!(
+                f,
+                "Bitburner isn't connected. Only the player can change that, so don't troubleshoot \
+                 or retry: tell them what to do, and wait until they say it's done.\n\nThey open \
+                 the game and type these two commands in its terminal, the second one once the \
+                 first has finished:\n\n```\n{}\n```\n\nIf they've done this before, the second is \
+                 enough. The terminal doesn't take them during the tutorial, so they finish or \
+                 leave that first. If a browser asks whether the page may access their device or \
+                 local network, they have to allow it.",
+                install::commands(*port)
             ),
             Self::Updating => f.write_str(
                 "The `mcp/mcp.js` in the game is still replacing itself with a new version. Tell \
@@ -139,7 +156,7 @@ impl fmt::Display for CallError {
 impl Game {
     /// `call_timeout` is how long a call may take before we stop waiting, and
     /// `grace` how long from now calls wait for a game to connect.
-    pub(crate) fn new(call_timeout: Duration, grace: Duration) -> Self {
+    pub(crate) fn new(call_timeout: Duration, grace: Duration, port: u16) -> Self {
         Self {
             call_timeout,
             grace_ends: Instant::now() + grace,
@@ -149,6 +166,7 @@ impl Game {
                 updating: None,
                 next_id: 1,
                 slow_calls: 0,
+                port,
             })),
         }
     }
@@ -217,7 +235,7 @@ impl Game {
             let mut arrival = std::pin::pin!(self.arrival.notified());
             arrival.as_mut().enable();
             match attempt() {
-                Err(CallError::NotConnected) if Instant::now() < self.grace_ends => {
+                Err(CallError::NotConnected { .. }) if Instant::now() < self.grace_ends => {
                     let _ = timeout_at(self.grace_ends, arrival).await;
                 }
                 Err(CallError::Updating) if Instant::now() < update_ends => {
@@ -343,7 +361,7 @@ impl State {
     /// Why there's no game to call.
     fn why_not(&self) -> CallError {
         match &self.updating {
-            None => CallError::NotConnected,
+            None => CallError::NotConnected { port: self.port },
             Some(Updating { problem: None, .. }) => CallError::Updating,
             Some(Updating {
                 problem: Some(problem),

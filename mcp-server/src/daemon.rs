@@ -19,7 +19,7 @@ use tokio_tungstenite::tungstenite::http::StatusCode;
 use crate::catalog::Session;
 use crate::game::Game;
 use crate::script::GameScript;
-use crate::{game_link, mcp};
+use crate::{game_link, install, mcp};
 
 /// Where shims connect, with their `Session` as the query. The game connects at `/`.
 pub(crate) const CLIENT_PATH: &str = "/client";
@@ -72,8 +72,9 @@ struct Shared {
 /// connected for `idle_exit`, or when it's told to stop.
 pub async fn daemon(listener: TcpListener, options: DaemonOptions) -> Result<()> {
     let (clients, clients_seen) = watch::channel(0);
+    let port = listener.local_addr()?.port();
     let shared = Shared {
-        game: Game::new(options.call_timeout, options.game_grace),
+        game: Game::new(options.call_timeout, options.game_grace, port),
         script: options.script,
         clients: Arc::new(clients),
         stop: Arc::new(Notify::new()),
@@ -117,6 +118,16 @@ async fn accept(listener: &TcpListener, connections: &mut JoinSet<()>, shared: &
 }
 
 async fn connection(stream: TcpStream, shared: Shared) -> Result<()> {
+    let wants_script = timeout(HANDSHAKE_TIMEOUT, install::wants_script(&stream))
+        .await
+        .context("no request in time")??;
+    if wants_script {
+        let served = install::serve_script(stream, &shared.script, is_game);
+        return timeout(HANDSHAKE_TIMEOUT, served)
+            .await
+            .context("nobody took the script in time")?;
+    }
+
     let (socket, peer) = timeout(HANDSHAKE_TIMEOUT, handshake(stream, &shared.game))
         .await
         .context("no websocket handshake in time")??;
@@ -190,15 +201,18 @@ async fn handshake(stream: TcpStream, game: &Game) -> Result<(Socket, Peer)> {
     Ok((socket, peer.context("handshake without a request")?))
 }
 
+/// Whether a web page is one the game runs in.
+fn is_game(origin: &str) -> bool {
+    GAME_ORIGINS.contains(&origin)
+}
+
 /// Browsers always send `Origin` and pages can't change it, so a request
 /// without one comes from a local program. Shims never send one, and nothing
 /// on a web page has any business being a client.
 fn admit(request: &Request, game: &Game) -> Result<Peer, StatusCode> {
     let origin = request.headers().get("origin");
     match request.uri().path() {
-        "/" if origin.is_none_or(|origin| GAME_ORIGINS.iter().any(|allowed| origin == allowed)) => {
-            Ok(Peer::Game)
-        }
+        "/" if origin.is_none_or(|origin| origin.to_str().is_ok_and(is_game)) => Ok(Peer::Game),
         CLIENT_PATH if origin.is_none() => match request.uri().query() {
             None => Ok(Peer::Client(Session::default())),
             Some(query) => Session::from_query(query)

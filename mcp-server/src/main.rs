@@ -8,13 +8,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
-use bitburner_mcp::{DaemonOptions, GameScript, Session, Tier};
+use bitburner_mcp::{DEFAULT_PORT, DaemonOptions, GameScript, Session, Tier};
 use tokio::net::TcpListener;
-
-/// The one port we use: the game and the shims both dial it. Override with
-/// `BITBURNER_MCP_BIND`. The Remote File API convention is 12525; this is the
-/// next port up.
-const DEFAULT_BIND: &str = "127.0.0.1:12526";
 
 #[tokio::main]
 async fn main() {
@@ -31,7 +26,8 @@ async fn main() {
 }
 
 async fn run() -> Result<()> {
-    let bind = std::env::var("BITBURNER_MCP_BIND").unwrap_or_else(|_| DEFAULT_BIND.to_owned());
+    let bind =
+        std::env::var("BITBURNER_MCP_BIND").unwrap_or_else(|_| format!("127.0.0.1:{DEFAULT_PORT}"));
     // Looked up now because Linux loses track of it once a build replaces the
     // file, and the shim has to start the new build.
     let exe = std::env::current_exe().context("finding our own path")?;

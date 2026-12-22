@@ -87,8 +87,8 @@ that order.
    That gives the client the analyst tier. Add `--tier` and another one
    after the path for more. Each has everything the ones before it do:
 
-   - `analyst` reads the player's state, income, servers, files and logs, and never
-     changes anything of theirs.
+   - `analyst` reads the player's state, income, servers, files and logs,
+     and never changes anything of theirs.
    - `writer` also writes files, but you run them. It has to say so to
      replace one.
    - `player` also starts and stops scripts with `run_script`, and has
@@ -105,14 +105,26 @@ that order.
    nothing is ever deleted from the game.
 
    Every tier has the guide, which is the game's own docs, and a reference
-   for the `ns` functions. They assume a new player, and leave out what comes later in the game. If you've been
-   there, add `--late-game` for the rest of it.
-2. Get `mcp/mcp.js` into the game: `bitburner-filesync` pointed at
-   `ingame/dist`, or paste it into the in-game editor under that name.
-3. `run mcp/mcp.js` in the game terminal. It connects, and reconnects every
-   5s if the MCP server goes away. Kill the script to stop.
+   for the `ns` functions. They assume a new player, and leave out what
+   comes later in the game. If you've been there, add `--late-game` for the
+   rest of it.
+2. With a session open, type these in the game's terminal, the second one
+   once the first has finished:
 
-You only load `mcp.js` by hand once. When the MCP server has a different
+   ```
+   wget http://localhost:12526/mcp.js mcp/mcp.js
+   run mcp/mcp.js
+   ```
+
+   The terminal doesn't take them during the tutorial. In the web version,
+   the browser asks whether the page may access your device or local
+   network, and you have to allow it.
+
+   The script connects, and reconnects every 5s if the MCP server goes
+   away. Kill it to stop. Installing augmentations stops it too, so run it
+   again after that.
+
+You only download `mcp.js` once. When the MCP server has a different
 version, it sends the game its own copy, and `mcp.js` replaces its file
 and starts the new version. This happens in every tier, including the
 analyst's: that one file is the only thing it ever changes. It needs up to

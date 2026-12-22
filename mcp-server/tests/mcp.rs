@@ -81,12 +81,10 @@ async fn calling_a_tool_without_the_game_says_what_to_do() {
 
     let result = &response["result"];
     assert_eq!(result["isError"], true, "{response}");
-    assert_eq!(
-        result["content"][0]["text"],
-        "Bitburner isn't connected. Ask the player to open the game and run `mcp/mcp.js` in its \
-         terminal. Only they can do that, so don't troubleshoot or retry: tell them, and wait \
-         until they say it's running."
-    );
+    let text = result["content"][0]["text"].as_str().expect("text");
+    assert!(text.starts_with("Bitburner isn't connected."), "{text}");
+    // Without this, a model goes looking for what's wrong.
+    assert!(text.contains("don't troubleshoot"), "{text}");
 }
 
 #[tokio::test]
