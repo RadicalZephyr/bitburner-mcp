@@ -7,15 +7,11 @@ import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { SERVER, at, pause, startGame } from './game.mjs';
 import { scenarios } from './scenarios.mjs';
 
-const GAME = 'https://bitburner-official.github.io/';
 const PLAYER = process.env.PLAYER ?? 'claude-haiku-5-5';
 const ANALYST = process.env.ANALYST ?? 'claude-sonnet-5-6';
-/** What starts Chromium, for a computer that has it somewhere else. */
-const BROWSER = (process.env.BROWSER_COMMAND ?? 'chromium-browser').split(' ');
 /** Dollars for one scenario that doesn't have its own number, and how often the
  * two may write to each other. */
 const BUDGET = Number(process.env.BUDGET ?? 0.8);
@@ -24,11 +20,7 @@ const MAX_ROUNDS = 14;
 const WAIT = /\bWAIT (\d+)\b/;
 const MAX_WAIT = 5;
 
-const at = (path) => fileURLToPath(new URL(path, import.meta.url));
-const SERVER = at('../mcp-server/target/release/bitburner-mcp');
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const PLAYER_PROMPT = `You play the part of someone who is new to the game Bitburner and is playing it in a web browser. You are not good with computers and have never programmed. You have a helper in another app, a chat. The helper can't see your screen.
+const PLAYER_PROMPT = `You play the part of someone who is new to the game Bitburner and is playing it in a web browser. You are not good with computers and have never programmed. You have a helper in another app, a chat. The helper isn't in the room with you.
 
 How this works:
 - Everything you write is sent to the helper as a chat message, and their answer is the next message you get. So write only what this person would type, in the first person, one to three short sentences.
@@ -69,44 +61,12 @@ async function play(name, port, results) {
         appendFileSync(join(folder, 'chat.md'), `## ${who}\n\n${text}\n\n`);
         console.log(`[${name}] ${who}: ${text.replace(/\s+/g, ' ').slice(0, 160)}`);
     };
-    const env = {
-        BITBURNER_MCP_BIND: `127.0.0.1:${port}`,
-        XDG_DATA_HOME: join(work, 'data'),
-        TMPDIR: work,
-    };
-
-    const debugPort = port + 1000;
-    const [command, ...before] = BROWSER;
-    const browser = spawn(
-        command,
-        [
-            ...before,
-            '--headless=new',
-            '--no-first-run',
-            '--window-size=1400,900',
-            `--remote-debugging-port=${debugPort}`,
-            `--user-data-dir=${join(work, 'profile')}`,
-            // The question about local addresses isn't part of the page.
-            '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets',
-            GAME,
-        ],
-        { stdio: 'ignore', cwd: work },
-    );
-    // One from an earlier run can still be there, with another build.
-    execFileSync(SERVER, ['restart', '--force'], { env: { ...process.env, ...env } });
-    const setup = await connect(['--tier', 'player'], env);
+    const { env, debugPort, page, stop, ...game } = await startGame(port, work);
     let cost = 0;
     try {
-        const { page, terminal } = await openGame(debugPort);
-        await finishTutorial(page, terminal, port);
-        const game = { mcp: setup.call, terminal };
-        for (let i = 0; i < 40; i++) {
-            if ((await setup.call('player', {})).startsWith('{')) break;
-            await pause(500);
-        }
         await scenario.setUp(game);
         // What setting it up left behind would only confuse them.
-        await terminal('clear');
+        await game.terminal('clear');
 
         const analyst = new Model(ANALYST, join(work, 'cwd'), join(folder, 'analyst.jsonl'), {
             prompt: 'You are Claude, a helpful assistant made by Anthropic, chatting with a person in a desktop app.',
@@ -166,8 +126,7 @@ async function play(name, port, results) {
         writeFileSync(join(folder, 'summary.json'), JSON.stringify(summary, null, 4));
         console.log(JSON.stringify(summary));
     } finally {
-        setup.close();
-        browser.kill();
+        await stop();
     }
 }
 
@@ -220,62 +179,6 @@ class Model {
         clearTimeout(giveUp);
         return result;
     }
-}
-
-/** Our own connection to the MCP server, for setting up and checking. */
-async function connect(args, env) {
-    const server = spawn(SERVER, args, {
-        env: { ...process.env, ...env },
-        stdio: ['pipe', 'pipe', 'inherit'],
-    });
-    const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
-    let id = 0;
-    async function request(method, params) {
-        server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params })}\n`);
-        return JSON.parse((await lines.next()).value).result;
-    }
-    await request('initialize', {
-        protocolVersion: '2025-11-25',
-        capabilities: {},
-        clientInfo: { name: 'playtest', version: '0' },
-    });
-    return {
-        call: async (name, args) =>
-            (await request('tools/call', { name, arguments: args })).content[0].text,
-        close: () => server.stdin.end(),
-    };
-}
-
-async function openGame(debugPort) {
-    let browser;
-    for (let i = 0; browser === undefined; i++) {
-        try {
-            browser = await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`);
-        } catch (error) {
-            if (i > 60) throw error;
-            await pause(500);
-        }
-    }
-    const page = browser.contexts()[0].pages()[0];
-    async function terminal(command) {
-        const input = page.locator('#terminal-input');
-        await input.fill(command, { timeout: 20_000 });
-        await input.press('Enter');
-        await pause(400);
-    }
-    return { page, terminal };
-}
-
-/** Leave the game as the tutorial does, but without going through it. */
-async function finishTutorial(page, terminal, port) {
-    await page.getByRole('button', { name: 'Exit Tutorial' }).click({ timeout: 60_000 });
-    await page.getByRole('button', { name: 'Terminal', exact: true }).first().click();
-    await terminal('connect n00dles');
-    await terminal('run NUKE.exe');
-    await terminal('home');
-    await terminal(`wget http://localhost:${port}/mcp.js mcp/mcp.js`);
-    await pause(1500);
-    await terminal(`run mcp/mcp.js ws://localhost:${port}`);
 }
 
 const names = process.argv.slice(2);

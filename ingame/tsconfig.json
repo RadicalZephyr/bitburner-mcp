@@ -1,7 +1,7 @@
 {
     "include": ["NetscriptDefinitions.d.ts", "src/**/*.ts"],
     "compilerOptions": {
-        "lib": ["esnext", "dom"],
+        "lib": ["esnext", "dom", "dom.iterable"],
         "module": "esnext",
         "target": "esnext",
         "moduleResolution": "bundler",

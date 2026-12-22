@@ -22,6 +22,15 @@ It needs Node 22, a release build of the server, the `claude` CLI and Chromium.
 most one scenario may cost, 0.8 dollars if you don't set it. It can go over by
 one message and the interview at the end.
 
+## Checking `screen`
+
+`node playtest/screen.mjs` starts a game, goes through some of its pages, and
+checks what the `screen` tool says about each. It doesn't use a model, so it
+costs nothing. Run it after changing the tool, and when the game has a new
+version, because the tool depends on how the page is built.
+
+## How it works
+
 Each scenario starts a new game with something planted in it, so we know what
 the answer should be. The conversations, a picture of the game at the end, and
 an interview with the analyst land in `playtest/results/`, which isn't

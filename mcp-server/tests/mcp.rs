@@ -215,6 +215,7 @@ fn each_tier_has_the_tools_it_promises() {
             "read_guide",
             "read_api",
             "player",
+            "screen",
             "servers",
             "watch",
             "wait_until",

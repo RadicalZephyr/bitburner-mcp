@@ -87,6 +87,21 @@
   },
   {
     "tier": "analyst",
+    "name": "screen",
+    "description": "See what the player sees in the game right now, as text: the page that's open, what they're doing in the background, any box over the game, the end of the terminal, or the script in the editor with its cursor and whether it's saved. Use this instead of asking what's on their screen, and when what you told them doesn't seem to work.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Look at the screen",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
     "name": "servers",
     "description": "Look at the servers in the running Bitburner game, in one of three ways: some of them in detail (`hosts`), totals of RAM and threads (`summary`), or a table of all of them. With `hosts`, it returns how each of them is doing now: root access, money, security, RAM and running scripts, with the `pid` that `ns.getScriptLogs` and `ns.kill` take. Without either, it returns a table of every server that can be reached, easiest to hack first, with what doesn't change much: `connectFrom` is the server to connect from on the way there, and money and RAM are the maximum. With `summary`, it adds up what's running instead: RAM over all servers with root access, and the threads of each script by its first argument, which is often its target. RAM is in GB. This starts a script on home that needs about 2.5GB of free RAM for a moment.",
     "inputSchema": {

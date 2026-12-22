@@ -11,6 +11,7 @@ import { player } from './player.ts';
 import { createRunCode } from './run_code.ts';
 import { createRunScript } from './run_script.ts';
 import { createScriptLog } from './script_log.ts';
+import { createScreen } from './screen.ts';
 import { createServers } from './servers.ts';
 import { createWaitUntil } from './wait_until.ts';
 import { createWatch } from './watch.ts';
@@ -38,6 +39,7 @@ export function gameTools(
     return {
         player: () => queue(() => player(ns)),
         ...createFileTools(ns, queue, files),
+        screen: createScreen(),
         servers: createServers(ns, queue, runner, onDemand),
         watch: createWatch(runner),
         wait_until: createWaitUntil(runner),

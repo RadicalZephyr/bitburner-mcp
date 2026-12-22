@@ -21,7 +21,7 @@ Ask them what the box says, or what the terminal said.
 
 ## Doing it again
 
-They can start it over in **Options**, with **Reset tutorial**.
+They can start it over in **Options**, with **Repeat Tutorial**. Before version 3.0.2 it was called **Reset tutorial**.
 That stops every running script, including the one that connects you to the game.
 You can't see the game until the tutorial is over and they start that one again, with `run mcp/mcp.js` in the terminal.
 

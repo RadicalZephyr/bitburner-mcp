@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createScreen, describe, type Seen } from '../src/tools/screen.ts';
+
+const NOTHING: Seen = { dialogs: [], windows: [] };
+
+/** Enough of an element: its text, whether it shows, and what's in it. */
+function element(
+    text: string,
+    inside: Record<string, unknown[]> = {},
+    visible = true,
+): Element {
+    const find = (selector: string) => inside[selector] ?? [];
+    return {
+        innerText: text,
+        checkVisibility: () => visible,
+        children: find('children'),
+        contains: (other: unknown) => find('children').includes(other),
+        querySelector: (selector: string) => find(selector)[0] ?? null,
+        querySelectorAll: find,
+    } as unknown as Element;
+}
+
+function page(parts: Element[], dialogs: Element[] = []): Document {
+    return {
+        getElementById: (id: string) =>
+            id === 'root' ? element('', { children: parts }) : null,
+        querySelectorAll: () => dialogs,
+    } as unknown as Document;
+}
+
+const menu = element('Terminal\nCity', {
+    '[class*="active"]': [element('City')],
+});
+
+/** A page of the game next to its menu. */
+const withMenu = (text: string) => {
+    const side = element('', { children: [menu] });
+    return element('', {
+        '.MuiDrawer-root': [menu],
+        children: [side, element(text)],
+    });
+};
+
+test('says which page it is and what is on it', () => {
+    const screen = createScreen(() =>
+        page([withMenu('Sector-12\n\n\nTravel')]),
+    );
+
+    assert.equal(screen({}), 'Page: City\n\nSector-12\nTravel');
+});
+
+test('leaves out what is hidden', () => {
+    const secret = 'Click on this to upgrade your Source-File -1!';
+    const screen = createScreen(() =>
+        page(
+            [element(secret, {}, false), withMenu('Sector-12')],
+            [element(secret, {}, false)],
+        ),
+    );
+
+    assert.equal(screen({}), 'Page: City\n\nSector-12');
+});
+
+/** The corner with the player's stats, and some rows of its table. */
+function overview(...rows: string[]): Element {
+    let last: Element | null = null;
+    for (const row of rows) {
+        last = Object.assign(element(row), { previousElementSibling: last });
+    }
+    const focus = Object.assign(element('Focus'), {
+        closest: () => ({ previousElementSibling: last }),
+    });
+    const text = ['Overview', 'HP', ...rows].join('\n');
+    return element(text, { button: rows.length > 0 ? [focus] : [] });
+}
+
+test('says what they are doing in the background', () => {
+    const see = (corner: Element) =>
+        createScreen(() => page([corner, withMenu('Sector-12')]))({});
+
+    assert.equal(
+        see(overview('You are studying Computer Science', '12 seconds')),
+        'Page: City\nIn the background: You are studying Computer Science, 12 seconds\n\nSector-12',
+    );
+    assert.equal(see(overview()), 'Page: City\n\nSector-12');
+    assert.match(String(see(element('Overview'))), /can't tell/);
+});
+
+test('a page it does not know still gives its text', () => {
+    const screen = createScreen(() => page([element('Something new')]));
+
+    assert.equal(screen({}), 'Page: unknown\n\nSomething new');
+});
+
+test('puts a box that is in the way first', () => {
+    const text = describe({
+        ...NOTHING,
+        page: 'Terminal',
+        dialogs: [{ text: 'Allow it?', buttons: ['Yes', 'No'] }],
+        terminal: { lines: ['[home /]>'], typed: '' },
+    });
+
+    assert.equal(
+        text,
+        'A box is open over the game:\nAllow it?\nButtons: Yes, No\n\nPage: Terminal\n\n[home /]>',
+    );
+});
+
+test('shows the editor with its cursor, and what covers it', () => {
+    const text = describe({
+        ...NOTHING,
+        page: 'Script Editor',
+        windows: [
+            { title: 'steal.js', covers: true },
+            { title: 'other.js', covers: false },
+        ],
+        editor: {
+            file: 'home:/steal.js',
+            saved: false,
+            lines: [
+                { number: '9', text: 'while (true) {' },
+                { number: '10', text: '    await ns.hack("n00dles");' },
+            ],
+            cursor: '10',
+        },
+    });
+
+    assert.equal(
+        text,
+        [
+            'Page: Script Editor',
+            'Log window open: steal.js, which covers part of where they type and catches the clicks there',
+            'Log window open: other.js',
+            '',
+            'home:/steal.js, has changes that are not saved, cursor on line 10',
+            ' 9  while (true) {',
+            '10      await ns.hack("n00dles");',
+        ].join('\n'),
+    );
+});
+
+test('only shows the end of the terminal, and what is typed', () => {
+    const lines = Array.from({ length: 45 }, (_, i) => `line ${i}`);
+
+    const text = describe({ ...NOTHING, terminal: { lines, typed: 'run' } });
+
+    assert.match(text, /\(5 lines above this\)\nline 5\n/);
+    assert.match(text, /line 44\nTyped, but not entered: run$/);
+});
+
+test('says when a page is cut off', () => {
+    const text = describe({ ...NOTHING, text: 'x'.repeat(5000) });
+
+    assert.ok(text.length < 4100);
+    assert.match(text, /There is more on this page/);
+});
