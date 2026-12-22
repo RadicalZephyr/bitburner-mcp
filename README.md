@@ -4,9 +4,8 @@ An MCP server that lives inside a running Bitburner game, so a model can
 read and act on live game state through the Netscript API instead of
 guessing from screenshots or save files.
 
-Status: skeleton, 2026-12-21. An MCP client can connect and list the
-tools, and the MCP server speaks the game protocol. `mcp.js` doesn't yet,
-so every call still answers "Bitburner isn't connected".
+Status: walking skeleton, 2026-12-21. An MCP client can call one tool,
+`player`, and get live state from the game.
 
 ## Shape
 
@@ -51,7 +50,7 @@ Read from `bitburner-src` at `v3.0.1`; file paths are in `CLAUDE.md`.
 - Netscript calls must not overlap. While one async `ns` call is pending,
   any other `ns` call kills the script. `ns.asleep` is the one exception,
   which is why the main loop parks on it and websocket handlers do the
-  work. Tool calls will need a queue.
+  work. Every other `ns` call goes through a queue.
 - A script is one ES module loaded from a blob URL on the main thread,
   exporting `main(ns)`. `WebSocket` is available; the bundle must be one
   file with no dynamic imports.
@@ -67,7 +66,7 @@ cd ingame && npm install && npm run build
 ```
 
 Output is `ingame/dist/mcp.js`. `npm run typecheck` runs tsc against the
-copied `NetscriptDefinitions.d.ts`.
+copied `NetscriptDefinitions.d.ts`, and `npm test` runs the tests.
 
 `mcp-server/` is plain cargo:
 
@@ -79,13 +78,17 @@ cd mcp-server && cargo build --release
 
 ## Running
 
-Register the MCP server with your MCP client as a stdio server, e.g.
-`claude mcp add bitburner -- /path/to/bitburner-mcp`. It listens for the
-game on `127.0.0.1:12526` (`BITBURNER_MCP_BIND` overrides) and logs to
-stderr.
+1. Register the MCP server with your MCP client as a stdio server, e.g.
+   `claude mcp add bitburner -- /path/to/bitburner-mcp`. It listens for
+   the game on `127.0.0.1:12526` (`BITBURNER_MCP_BIND` overrides) and
+   logs to stderr.
+2. Get `mcp.js` into the game: `bitburner-filesync` pointed at
+   `ingame/dist`, or paste it into the in-game editor.
+3. `run mcp.js` in the game terminal. It connects, and reconnects every
+   5s if the MCP server goes away. Kill the script to stop.
 
-To smoke test it without a client, run it in a terminal and type
-`{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers
+To smoke test the MCP server without a client, run it in a terminal and
+type `{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers
 `{"jsonrpc":"2.0","id":1,"result":{}}`.
 
 ## Open questions

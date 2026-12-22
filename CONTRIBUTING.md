@@ -119,3 +119,16 @@ cheap while they don't depend on it.
 The two halves check that their versions are equal when the game connects, so
 change the version in `mcp-server/Cargo.toml` and `ingame/package.json`
 together. A test fails if they differ.
+
+## Writing in-game code
+
+`npm test` in `ingame/` runs the tests, and `npm run typecheck` checks the
+types, which the tests don't.
+
+Two rules come from the game:
+
+- Every `ns` call except `ns.asleep` goes through the queue `main` makes. An
+  `ns` call made while an async one is pending kills the script, and
+  `ns.print` counts.
+- Don't give anything the name of an `ns` function. The game charges RAM by
+  name, so a local variable called `run` costs 1GB.

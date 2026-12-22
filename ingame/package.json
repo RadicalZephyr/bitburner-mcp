@@ -2,16 +2,18 @@
     "name": "bitburner-mcp-ingame",
     "version": "0.1.0",
     "private": true,
-    "description": "MCP server that runs inside Bitburner as a Netscript script",
+    "description": "Runs the MCP server's tools inside Bitburner, as a Netscript script",
     "type": "module",
     "scripts": {
         "build": "vite build",
         "watch": "vite build --watch",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc --noEmit && tsc --noEmit -p test",
+        "test": "node --test",
         "format": "prettier --write .",
         "format:check": "prettier --check ."
     },
     "devDependencies": {
+        "@types/node": "^22.20.8",
         "prettier": "3.6.2",
         "typescript": "^5.9.3",
         "vite": "^8.3.0"

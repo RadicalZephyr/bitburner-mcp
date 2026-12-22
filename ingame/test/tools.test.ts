@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import type { NS } from '@ns';
+import { gameTools } from '../src/tools/index.ts';
+import { player } from '../src/tools/player.ts';
+
+const skills = {
+    hacking: 10,
+    strength: 1,
+    defense: 1,
+    dexterity: 1,
+    agility: 1,
+    charisma: 1,
+};
+
+function nsWithIntelligence(intelligence: number): NS {
+    const all = {
+        money: 1000,
+        hp: { current: 10, max: 10 },
+        skills: { ...skills, intelligence },
+        exp: { hacking: 500 },
+        mults: { hacking: 1 },
+        city: 'Sector-12',
+        location: 'Travel Agency',
+        jobs: {},
+        factions: ['CyberSec'],
+        totalPlaytime: 60_000,
+        numPeopleKilled: 3,
+        entropy: 0,
+        karma: -9,
+    };
+    return { getPlayer: () => all } as unknown as NS;
+}
+
+test('the game has exactly the tools in the catalog', () => {
+    const file = new URL('../../tools.json', import.meta.url);
+    const catalog = JSON.parse(readFileSync(file, 'utf8')) as {
+        name: string;
+    }[];
+
+    assert.deepEqual(
+        Object.keys(gameTools({} as NS)).sort(),
+        catalog.map((tool) => tool.name).sort(),
+    );
+});
+
+test('player leaves out spoilers and multipliers', () => {
+    assert.deepEqual(player(nsWithIntelligence(0)), {
+        money: 1000,
+        hp: { current: 10, max: 10 },
+        skills,
+        city: 'Sector-12',
+        location: 'Travel Agency',
+        jobs: {},
+        factions: ['CyberSec'],
+        totalPlaytimeMs: 60_000,
+    });
+});
+
+test('player shows intelligence once it is unlocked', () => {
+    assert.deepEqual(player(nsWithIntelligence(5)).skills, {
+        ...skills,
+        intelligence: 5,
+    });
+});

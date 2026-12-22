@@ -1,0 +1,7 @@
+{
+    "extends": "../tsconfig.json",
+    "include": ["../NetscriptDefinitions.d.ts", "**/*.ts"],
+    "compilerOptions": {
+        "types": ["node"]
+    }
+}

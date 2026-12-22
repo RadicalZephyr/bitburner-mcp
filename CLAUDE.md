@@ -16,7 +16,8 @@ Each half is built from its own directory. There is no root build.
 
 - `npm install` once, then `npm run build` produces `dist/mcp.js` (Vite 8 on rolldown, one ES module)
 - `npm run watch` rebuilds on change
-- `npm run typecheck` runs `tsc --noEmit`; Vite does not type-check
+- `npm test` runs `test/` with `node --test`, straight from TypeScript. Imports need their `.ts` extension, and only syntax that can be erased works
+- `npm run typecheck` runs `tsc --noEmit` on `src/` and `test/`; neither Vite nor the tests type-check
 - `npm run format` / `npm run format:check` (prettier; config is `.prettierrc` at the repo root)
 
 `mcp-server/`:
@@ -25,8 +26,6 @@ Each half is built from its own directory. There is no root build.
 - `cargo clippy --all-targets -- -D warnings` and `cargo fmt` before committing
 - `cargo test`, or `cargo test <name>` for one. `tests/mcp.rs` is what the client sees, as JSON lines over an in-memory stream; `tests/game.rs` adds a real websocket playing the game. Keep MCP crate types out of both, so they survive replacing the crate
 - `cargo run` speaks MCP on stdio and listens for the game on `127.0.0.1:12526`; `BITBURNER_MCP_BIND` overrides. Logs go to stderr; stdout carries only JSON-RPC.
-
-`ingame/` has no test runner yet, and the choice is still open.
 
 ## How the halves connect
 
@@ -38,7 +37,7 @@ MCP client, stdio (newline-delimited JSON-RPC), MCP server, websocket (one JSON 
 - The MCP server sends calls as they come and matches answers by id. Keeping `ns` calls from overlapping is the game's job.
 - One game at a time, and the newest wins; the old one gets `replaced` and must not reconnect. Calls are never retried, because a failed one may still have happened.
 - `Origin` is checked against `ALLOWED_ORIGINS` in `mcp-server/src/listener.rs`, so other web pages can't pose as the game.
-- `ingame/src/main.ts` still has the old JSON-RPC stub and never says `hello`, so the MCP server hangs up on it. It's the next piece of work.
+- In the game, `ingame/src/connection.ts` speaks the protocol and `ingame/src/tools/` has one file per tool. A test checks that the tools match `tools.json`.
 - The port lives in exactly two places: `DEFAULT_BIND` in `mcp-server/src/main.rs` and `DEFAULT_URL` in `ingame/src/main.ts`. Change both.
 - stdin EOF ends the process.
 
@@ -46,8 +45,8 @@ MCP client, stdio (newline-delimited JSON-RPC), MCP server, websocket (one JSON 
 
 The reference is `../bitburner-src` checked out at the `v3.0.1` tag, the version the game runs. Its `dev` branch pre-bumps `package.json` to the next version, so the number there is not a release. Verify there rather than from memory when something looks off.
 
-- **No overlapping Netscript calls.** `checkEnvFlags` in `src/Netscript/NetscriptHelpers.tsx` runs on every `ns` call and kills the script if another async `ns` call is still pending. `asleep` is exempt and never marks itself as running, which is why `main` parks on `ns.asleep` or plain promises while the websocket handlers do the work. Any tool that awaits an async `ns` call must be serialised behind a queue.
-- **Static RAM.** `src/Script/RamCalculations.ts` walks the bundle's AST: every referenced `ns.*` function adds its cost (`src/Netscript/RamCostGenerator.ts`), and the identifiers `window` and `document` add 25GB each. Keep them out of the bundle, dependencies included. Check the cost with `mem mcp.js` in the game or the Remote File API's `calculateRam`.
+- **No overlapping Netscript calls.** `checkEnvFlags` in `src/Netscript/NetscriptHelpers.tsx` runs on every `ns` call and kills the script if another async `ns` call is still pending. `asleep` is exempt and never marks itself as running, which is why `main` parks on `ns.asleep` or plain promises while the websocket handlers do the work. So every `ns` call except `asleep`, `ns.print` included, goes through the one queue `main` makes (`ingame/src/queue.ts`). It outlives connections, because a call from the last one may still be running.
+- **Static RAM.** `src/Script/RamCalculations.ts` walks the bundle's AST: every referenced `ns.*` function adds its cost (`src/Netscript/RamCostGenerator.ts`), and the identifiers `window` and `document` add 25GB each. Keep them out of the bundle, dependencies included. It goes by name alone, so a local variable called `run` costs 1GB. Check the cost with `mem mcp.js` in the game or the Remote File API's `calculateRam`.
 - **One file.** The game loads a script as a single blob-URL ES module on the main thread (`src/NetscriptJSEvaluator.ts`). The build must emit exactly `dist/mcp.js`: no chunks, no dynamic imports. The entry point contract is `export async function main(ns)`.
 - **Kill semantics.** Killing the script runs the `ns.atExit` handler (which closes the socket) and makes the next `ns` call throw `ScriptDeath` (`src/Netscript/ScriptDeath.ts`). A catch-all around `ns` calls in a tool handler must rethrow it, or the script turns into a zombie that keeps answering requests.
 - **Types.** `@ns` resolves to `ingame/NetscriptDefinitions.d.ts`, the definition file the running game serves through the RFA `getDefinitionFile` method. Refresh it from the game when the game updates. It should be byte-identical to `src/ScriptEditor/NetscriptDefinitions.d.ts` at the matching tag; never copy it from `dev`, which is ahead of the release. It is excluded from prettier.
