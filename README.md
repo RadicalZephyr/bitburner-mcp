@@ -78,6 +78,11 @@ that order.
 
 ## Running
 
+For Claude Desktop on Windows or Linux, get the `.mcpb` file from the
+[releases](https://github.com/RadicalZephyr/bitburner-mcp/releases) and
+double-click it. Claude tells you the rest. What follows is for other clients
+and for working on it.
+
 1. Register the MCP server with your MCP client as a stdio server, e.g.
    `claude mcp add bitburner -- /path/to/bitburner-mcp`. The daemon it
    starts listens on `127.0.0.1:12526` (`BITBURNER_MCP_BIND` overrides),
@@ -169,3 +174,12 @@ as wanting to know. If you don't want spoilers, tell the model so, plainly.
 The four that used to be here are settled in
 `docs/notes/2026-09-24-what-were-building.md`, which also lists what's
 still open.
+
+## Licence
+
+Apache 2.0, in [`LICENSE`](LICENSE). The exception is what comes from the
+game: its docs in `guide/early/` and `guide/late/`, apart from
+`guide/early/about/`, and `ingame/NetscriptDefinitions.d.ts`. Those are under
+the game's own licence, in [`guide/LICENSE`](guide/LICENSE): Apache 2.0 with the
+Commons Clause, so nothing that includes them may be sold. That goes for the
+built server and the extension too.

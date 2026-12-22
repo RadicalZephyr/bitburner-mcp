@@ -1,0 +1,24 @@
+{
+  "manifest_version": "0.3",
+  "name": "bitburner-mcp",
+  "display_name": "Bitburner",
+  "description": "A guide for playing Bitburner that can see your game",
+  "long_description": "Ask Claude about your Bitburner game. It looks at where you are, answers from the game's own docs, and gives you one step at a time. It can teach you to write scripts, write them with you, or write them for you.\n\nIt only reads your game until you say otherwise. The first time it wants to save or run a script, the game asks you.\n\nAsk Claude \"What should I do now in Bitburner?\" to get started, and it tells you how to connect the game.",
+  "author": { "name": "RadicalZephyr", "url": "https://github.com/RadicalZephyr" },
+  "repository": { "type": "git", "url": "https://github.com/RadicalZephyr/bitburner-mcp" },
+  "support": "https://github.com/RadicalZephyr/bitburner-mcp/issues",
+  "license": "Apache-2.0",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/bitburner-mcp",
+    "mcp_config": {
+      "command": "${__dirname}/server/bitburner-mcp",
+      "args": ["--may-ask", "player"],
+      "env": {},
+      "platform_overrides": {
+        "win32": { "command": "${__dirname}/server/bitburner-mcp.exe" }
+      }
+    }
+  },
+  "compatibility": { "platforms": ["win32", "linux"] }
+}

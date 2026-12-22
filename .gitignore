@@ -5,3 +5,6 @@ ingame/generated/
 
 # mcp-server/ (Rust)
 mcp-server/target/
+
+# extension/ (Claude Desktop)
+extension/dist/

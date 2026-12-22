@@ -152,8 +152,26 @@ Never change the shape of `hello`, `outdated`, `update_failed` or `replaced` in
 `mcp-server/src/protocol.rs`. Any two versions use them to update each other,
 and a game that's already out there can't learn new ones.
 
-For a release, change the version in `mcp-server/Cargo.toml` and
-`ingame/package.json` together. A test fails if they differ.
+### CI and releases
+
+GitHub runs `.github/workflows/ci.yml` on every push and pull request: the
+formatters, clippy, the type check, and all tests, with the server's on Linux,
+Windows and macOS. It then packs the Claude Desktop extension and starts it on
+Linux and Windows. All of it has to pass before a release.
+
+For a release:
+
+1. Change the version in `mcp-server/Cargo.toml` and `ingame/package.json`
+   together, and run `cargo check` and `npm install` so the lock files follow.
+   A test fails if the two differ.
+2. Push that to `main` and wait for CI.
+3. Push a tag with the same version, like `v0.1.0-rc.1`. CI drafts a release
+   with the extension attached, as a pre-release if there's a `-` in it.
+4. Try the file from the draft in Claude Desktop, and then publish the draft
+   by hand.
+
+The macOS build is tested but isn't in the extension, because nobody has tried
+it there yet.
 
 ## Writing in-game code
 

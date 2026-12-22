@@ -1,0 +1,176 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Built once, because its version has a hash of the code and every platform
+  # has to have the same one built in.
+  game:
+    name: Game script
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ingame
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ingame/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: game
+          path: |
+            ingame/dist/mcp/mcp.js
+            ingame/generated/api.json
+          if-no-files-found: error
+
+  lint:
+    name: Lint
+    needs: game
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: game
+          path: ingame
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mcp-server
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  server:
+    name: Server on ${{ matrix.name }}
+    needs: game
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl and a static C runtime, so that it runs without installing
+          # anything first.
+          - name: Linux
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rustflags: -C target-feature=+crt-static
+          - name: macOS
+            os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: game
+          path: ingame
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+        shell: bash
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mcp-server
+      - run: cargo test --locked --no-fail-fast --target ${{ matrix.target }}
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-${{ matrix.target }}
+          path: mcp-server/target/${{ matrix.target }}/release/bitburner-mcp${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+          if-no-files-found: error
+
+  extension:
+    name: Pack the extension
+    needs: server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: server-*
+          path: built
+      - run: >-
+          node extension/pack.mjs
+          built/server-x86_64-unknown-linux-musl/bitburner-mcp
+          built/server-x86_64-pc-windows-msvc/bitburner-mcp.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: extension/dist/*.mcpb
+          if-no-files-found: error
+
+  # The file people get, unpacked and started the way Claude Desktop does it.
+  try-extension:
+    name: Try the extension on ${{ matrix.os }}
+    needs: extension
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension
+          path: extension/dist
+      - run: node extension/try.mjs
+
+  release:
+    name: Draft the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint, try-extension]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension
+          path: extension/dist
+      - name: Draft it, for a person to publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          file="extension/dist/bitburner-mcp-${TAG#v}.mcpb"
+          test -f "$file" || { echo "The tag is $TAG, but this is $(ls extension/dist)"; exit 1; }
+          case "$TAG" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$TAG" --verify-tag --draft $pre --title "$TAG" --notes-file extension/INSTALL.md "$file"
