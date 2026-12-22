@@ -12,7 +12,7 @@ use tokio_tungstenite::tungstenite::Error;
 
 use common::{
     Client, Daemon, FakeGame, SCRIPT, STEAM, VERSION, assert_works, error_text, options,
-    result_value,
+    result_text,
 };
 
 async fn start_with(options: DaemonOptions) -> (Daemon, Client) {
@@ -45,12 +45,25 @@ async fn answers_in_another_order_reach_the_right_calls() {
     game.answer(second, json!("second")).await;
     let response = client.receive().await;
     assert_eq!(response["id"], 11);
-    assert_eq!(result_value(&response), "second");
+    assert_eq!(result_text(&response), "second");
 
     game.answer(first, json!("first")).await;
     let response = client.receive().await;
     assert_eq!(response["id"], 10);
-    assert_eq!(result_value(&response), "first");
+    assert_eq!(result_text(&response), "first");
+}
+
+#[tokio::test]
+async fn text_is_not_escaped() {
+    let (daemon, mut client) = start().await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    client.start_call(1).await;
+    let id = game.receive_call().await;
+
+    game.answer(id, json!("line one\n\"line two\"")).await;
+
+    let response = client.receive().await;
+    assert_eq!(result_text(&response), "line one\n\"line two\"");
 }
 
 #[tokio::test]
@@ -84,7 +97,7 @@ async fn a_call_waits_for_an_update_and_the_new_version_answers_it() {
     old.hung_up().await;
     let id = new.receive_call().await;
     new.answer(id, json!("new")).await;
-    assert_eq!(result_value(&client.receive().await), "new");
+    assert_eq!(result_text(&client.receive().await), "new");
 }
 
 #[tokio::test]

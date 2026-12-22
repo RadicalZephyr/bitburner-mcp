@@ -36,8 +36,8 @@ async fn two_clients_share_one_game() {
     game.answer(for_two, json!("two")).await;
     game.answer(for_one, json!("one")).await;
 
-    assert_eq!(common::result_value(&one.receive().await), "one");
-    assert_eq!(common::result_value(&two.receive().await), "two");
+    assert_eq!(common::result_text(&one.receive().await), "one");
+    assert_eq!(common::result_text(&two.receive().await), "two");
 }
 
 #[tokio::test]
@@ -157,7 +157,7 @@ async fn a_new_daemon_holds_calls_until_the_game_connects() {
 
     let id = game.receive_call().await;
     game.answer(id, json!("here")).await;
-    assert_eq!(common::result_value(&client.receive().await), "here");
+    assert_eq!(common::result_text(&client.receive().await), "here");
 }
 
 #[tokio::test]

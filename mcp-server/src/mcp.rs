@@ -98,6 +98,8 @@ impl ServerHandler for McpServer {
         }
         let args = Value::Object(args);
         let result = match self.game.call(&request.name, args).await {
+            // Text goes as it is. As JSON, a file would be full of escapes.
+            Ok(Value::String(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
             // A tool error rather than a protocol error, so the client shows
             // the text to the user.

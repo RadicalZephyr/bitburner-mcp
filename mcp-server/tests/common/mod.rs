@@ -295,9 +295,13 @@ pub async fn assert_works(client: &mut Client, game: &mut FakeGame) {
     assert_eq!(result_value(&response), json!({"money": 1000}));
 }
 
-pub fn result_value(response: &Value) -> Value {
-    let text = response["result"]["content"][0]["text"]
+pub fn result_text(response: &Value) -> &str {
+    response["result"]["content"][0]["text"]
         .as_str()
-        .expect("text content");
-    serde_json::from_str(text).expect("the game's value as JSON")
+        .expect("text content")
+}
+
+/// A tool result that isn't text.
+pub fn result_value(response: &Value) -> Value {
+    serde_json::from_str(result_text(response)).expect("the game's value as JSON")
 }
