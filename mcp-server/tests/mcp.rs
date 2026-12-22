@@ -78,7 +78,9 @@ async fn calling_a_tool_without_the_game_says_what_to_do() {
     assert_eq!(result["isError"], true, "{response}");
     assert_eq!(
         result["content"][0]["text"],
-        "Bitburner isn't connected. Open the game and run `mcp/mcp.js`, then try again."
+        "Bitburner isn't connected. Ask the player to open the game and run `mcp/mcp.js` in its \
+         terminal. Only they can do that, so don't troubleshoot or retry: tell them, and wait \
+         until they say it's running."
     );
 }
 

@@ -44,7 +44,8 @@ struct Connection {
     pending: HashMap<u64, oneshot::Sender<Answer>>,
 }
 
-/// Why a call has no result. The text is for the player.
+/// Why a call has no result. A model reads the text, so it says who has to act:
+/// one that thinks the job is its own goes off troubleshooting.
 #[derive(Debug)]
 pub(crate) enum CallError {
     NotConnected,
@@ -59,24 +60,30 @@ impl fmt::Display for CallError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotConnected => f.write_str(
-                "Bitburner isn't connected. Open the game and run `mcp/mcp.js`, then try again.",
+                "Bitburner isn't connected. Ask the player to open the game and run `mcp/mcp.js` \
+                 in its terminal. Only they can do that, so don't troubleshoot or retry: tell \
+                 them, and wait until they say it's running.",
             ),
             Self::Outdated => f.write_str(
                 "The `mcp/mcp.js` in the game is a different version from this MCP server. \
-                 Update it and run it again.",
+                 Ask the player to update it and run it again. Only they can do that, so don't \
+                 troubleshoot or retry: tell them, and wait until they say it's done.",
             ),
             Self::PortTaken => f.write_str(
                 "Another program is using the port Bitburner connects to, most likely another \
-                 MCP client that has the game. Close it and try again.",
+                 MCP client that has the game. Ask the player to close it. Don't troubleshoot \
+                 or stop programs yourself: tell them, and wait until they say it's closed.",
             ),
             Self::Dropped { tool } => write!(
                 f,
-                "The game disconnected while running `{tool}`. It may or may not have finished."
+                "The game disconnected while running `{tool}`, which may or may not have finished. \
+                 Tell the player, and don't run it again unless they ask."
             ),
             Self::TimedOut { tool, after } => write!(
                 f,
                 "The game is still busy after {} seconds, and `{tool}` hasn't answered. It may \
-                 still finish. If the game stays stuck, kill `mcp/mcp.js` and run it again.",
+                 still finish. Tell the player, and don't run it again unless they ask. If the \
+                 game stays stuck, they can kill `mcp/mcp.js` and run it again.",
                 after.as_secs()
             ),
             Self::Failed(message) => f.write_str(message),
