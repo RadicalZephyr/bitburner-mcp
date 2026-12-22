@@ -60,6 +60,10 @@ fn session(args: &[String]) -> Result<Session> {
     while let Some(arg) = args.next() {
         match arg {
             "--tier" => session.tier = args.next().context("--tier needs a tier")?.parse()?,
+            "--may-ask" => {
+                let tier = args.next().context("--may-ask needs a tier")?;
+                session.may_ask = Some(tier.parse()?);
+            }
             "--late-game" => session.late_game = true,
             "--scripts" => {
                 let folder = args.next().context("--scripts needs a folder")?;
@@ -67,8 +71,8 @@ fn session(args: &[String]) -> Result<Session> {
             }
             "--sync" => session.sync = true,
             _ => bail!(
-                "unknown option {arg}; expected --tier, --late-game, --scripts, --sync, \
-                 daemon or restart"
+                "unknown option {arg}; expected --tier, --may-ask, --late-game, --scripts, \
+                 --sync, daemon or restart"
             ),
         }
     }
@@ -77,6 +81,10 @@ fn session(args: &[String]) -> Result<Session> {
     ensure!(
         !session.sync || (session.scripts.is_some() && session.tier >= Tier::Writer),
         "--sync needs --scripts, and --tier writer or player"
+    );
+    ensure!(
+        session.may_ask.is_none_or(|tier| tier > session.tier),
+        "--may-ask needs a tier above the one from --tier"
     );
     Ok(session)
 }

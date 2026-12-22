@@ -94,6 +94,12 @@ that order.
    - `player` also starts and stops scripts with `run_script`, and has
      `run_code`, which can do anything a script can.
 
+   Add `--may-ask` and a tier to let you decide that later, in the game. The
+   model then gets that tier's tools too, but the first time it uses one,
+   the game asks you whether to allow it. A yes counts for that save from
+   then on. To take it back, `rm mcp/permission.json` in the game's
+   terminal.
+
    If you keep your scripts in a folder on your computer, add `--scripts`
    and its path. Writers and players then get `push_script`, which copies
    a file from there into the game, so the model doesn't have to send its

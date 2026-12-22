@@ -79,6 +79,14 @@ What this buys:
 - Protocol handling is ordinary Rust, testable with `cargo test` and no game
   running. That matters because testing in the game means a human pushing
   files and typing `run`.
+  > **2026-12-22 (after the decision):** a session can also have tools it may
+  > only use once the player allows them, with `--may-ask`. A newcomer who
+  > installs this in Claude Desktop never edits a config, so the player answers
+  > a dialog in the game instead. The MCP server still does the enforcing: it
+  > asks the game before each such call, and the game only passes on what the
+  > player said. The answer is a file in the save, so it goes where the save
+  > goes, and a new game starts without it. A script the player runs could
+  > write that file, but a script can already do everything it allows.
 - Tool descriptions and schemas cost no game RAM. This is small, since strings
   are free in the RAM calculation, but it keeps the resident script about
   executing tools and nothing else.

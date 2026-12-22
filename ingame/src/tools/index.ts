@@ -5,6 +5,7 @@ import type { OnDemand } from '../on_demand.ts';
 import type { Queue } from '../queue.ts';
 import { createRunner } from '../runner.ts';
 import type { Scripts } from '../scripts.ts';
+import { createAskPermission } from './ask_permission.ts';
 import { createFileTools } from './files.ts';
 import { player } from './player.ts';
 import { createRunCode } from './run_code.ts';
@@ -15,7 +16,8 @@ import { createWaitUntil } from './wait_until.ts';
 import { createWatch } from './watch.ts';
 
 /**
- * Every tool the game can run. The names have to match `tools.json`.
+ * Every tool the game can run. The names have to match `tools.json`, except
+ * for `ask_permission`, which only the MCP server calls.
  *
  * Tools can overlap, so each one queues its own `ns` calls.
  *
@@ -42,5 +44,6 @@ export function gameTools(
         script_log: createScriptLog(ns, queue, runner),
         run_script: createRunScript(ns, queue, scripts, files, runner),
         run_code: createRunCode(runner),
+        ask_permission: createAskPermission(ns, queue),
     };
 }

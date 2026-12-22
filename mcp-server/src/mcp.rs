@@ -16,7 +16,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use crate::catalog::{Catalog, RunsIn, Session, Tier};
 use crate::game::{CallError, Game};
 use crate::sync::{self, Sync};
-use crate::{api, guide, play_style, scripts_folder};
+use crate::{api, guide, permission, play_style, scripts_folder};
 
 /// Serve MCP over a byte stream until the client closes it, with
 /// what `session` allows, running tools in `game`. Messages are newline-delimited JSON-RPC.
@@ -157,6 +157,16 @@ impl ServerHandler for McpServer {
         let args = request.arguments.unwrap_or_default();
         if let Err(err) = entry.check(&args) {
             return Ok(CallToolResult::error(vec![ContentBlock::text(err.to_string())]).into());
+        }
+        if entry.tier > self.session.tier {
+            let client = context.client_info().map(|client| client.name);
+            let asked = tokio::select! {
+                asked = permission::ask(&self.game, entry.tier, client.as_deref()) => asked,
+                () = context.ct.cancelled() => Err(CallError::Cancelled.to_string()),
+            };
+            if let Err(err) = asked {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(err)]).into());
+            }
         }
         let mut note = None;
         let answer = match entry.runs_in {

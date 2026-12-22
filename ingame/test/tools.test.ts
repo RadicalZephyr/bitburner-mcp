@@ -51,6 +51,8 @@ test('the game has exactly the tools in the catalog that it runs', () => {
         catalog
             .filter((tool) => tool.runs_in !== 'daemon')
             .map((tool) => tool.name)
+            // No client ever sees this one.
+            .concat('ask_permission')
             .sort(),
     );
 });

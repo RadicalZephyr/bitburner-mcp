@@ -250,6 +250,8 @@ export function fakeGame(
     /** Can change, like when the player kills something. */
     const free = { gb: freeGb };
     const claims: number[] = [];
+    /** What the player has been asked, and how to answer. */
+    const prompts: { text: string; resolve: (yes: boolean) => void }[] = [];
     let ram = 2.1;
     /** What `mcp.js` has used, which the game never forgets. */
     const used = new Map<string, number>();
@@ -306,6 +308,13 @@ export function fakeGame(
             resident.enter();
             return files.get(file) ?? '';
         },
+        // The one async call that others may overlap.
+        prompt: (text: string) => {
+            resident.enter();
+            return new Promise<boolean>((resolve) =>
+                prompts.push({ text, resolve }),
+            );
+        },
         getPlayer: () => {
             resident.enter();
             return { skills: {}, exp: { hacking: 0 }, money: 1 };
@@ -357,6 +366,7 @@ export function fakeGame(
         resident,
         scripts,
         claims,
+        prompts,
         files,
         disks,
         started,

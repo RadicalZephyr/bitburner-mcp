@@ -16,6 +16,7 @@ mod game_link;
 mod guide;
 mod install;
 mod mcp;
+mod permission;
 mod play_style;
 mod protocol;
 mod script;

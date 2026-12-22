@@ -55,7 +55,11 @@ impl FromStr for Tier {
 /// the least, for a shim that doesn't say.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Session {
+    /// What it may do without asking.
     pub tier: Tier,
+    /// What it may do once the player allows it, in the game. Its tools show up
+    /// either way, or the model wouldn't know that it can ask.
+    pub may_ask: Option<Tier>,
     /// Whether the player knows the whole game, so there's nothing to give away.
     pub late_game: bool,
     /// The one folder on this computer that we may read, to copy scripts from.
@@ -75,6 +79,9 @@ impl Session {
                 utf8_percent_encode(scripts, NON_ALPHANUMERIC)
             );
         }
+        if let Some(may_ask) = self.may_ask {
+            query += &format!("&may_ask={may_ask}");
+        }
         if self.sync {
             query += "&sync=true";
         }
@@ -86,6 +93,7 @@ impl Session {
         for pair in query.split('&') {
             match pair.split_once('=') {
                 Some(("tier", tier)) => session.tier = tier.parse()?,
+                Some(("may_ask", tier)) => session.may_ask = Some(tier.parse()?),
                 Some(("late_game", late_game)) => session.late_game = late_game.parse()?,
                 Some(("scripts", scripts)) => {
                     let scripts = percent_decode_str(scripts).decode_utf8()?;
@@ -134,6 +142,7 @@ struct Definition {
 pub(crate) struct Catalog(Vec<Entry>);
 
 pub(crate) struct Entry {
+    pub(crate) tier: Tier,
     pub(crate) tool: Tool,
     pub(crate) runs_in: RunsIn,
     /// Time it gets on top of the usual.
@@ -238,6 +247,7 @@ impl Catalog {
     }
 
     fn parse(json: &str, session: &Session) -> Result<Self> {
+        let highest = session.may_ask.unwrap_or_default().max(session.tier);
         let mut entries = Vec::new();
         for definition in serde_json::from_str::<Vec<Definition>>(json)? {
             let tool = definition.tool;
@@ -247,8 +257,9 @@ impl Catalog {
                 None => true,
                 Some(Needs::ScriptsFolder) => session.scripts.is_some() && !session.sync,
             };
-            if definition.tier <= session.tier && usable {
+            if definition.tier <= highest && usable {
                 entries.push(Entry {
+                    tier: definition.tier,
                     tool,
                     runs_in: definition.runs_in,
                     extra_time: Duration::from_secs(definition.may_take_seconds),
