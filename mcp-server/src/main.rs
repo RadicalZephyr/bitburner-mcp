@@ -41,6 +41,10 @@ async fn run() -> Result<()> {
             print!("{HELP}");
             Ok(())
         }
+        Some("--version") => {
+            println!("{}", bitburner_mcp::VERSION);
+            Ok(())
+        }
         Some("daemon") => daemon(&bind).await,
         Some("restart") => {
             let force = match &args[1..] {
@@ -114,9 +118,9 @@ async fn daemon(bind: &str) -> Result<()> {
         .with_writer(Mutex::new(log))
         .init();
     std::panic::set_hook(Box::new(|panic| tracing::error!("{panic}")));
-    tracing::info!(pid = std::process::id(), %bind, "daemon started");
+    tracing::info!(pid = std::process::id(), %bind, version = bitburner_mcp::VERSION, "daemon started");
     let options = DaemonOptions {
-        version: Some(env!("CARGO_PKG_VERSION")),
+        version: Some(bitburner_mcp::VERSION),
         script: GameScript::built_in()?,
         folder: bitburner_mcp::default_folder().context("finding a folder for our data")?,
         call_timeout: Duration::from_secs(30),
@@ -218,7 +222,7 @@ mod tests {
             .lines()
             .filter_map(|line| line.strip_prefix("### "))
             .map(|heading| heading.split(' ').next().unwrap())
-            .filter(|&option| option != "--help")
+            .filter(|option| !["--help", "--version"].contains(option))
             .collect();
         // The arms of the match in `session`.
         let mut parsed: Vec<_> = include_str!("main.rs")

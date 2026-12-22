@@ -51,7 +51,10 @@ jobs:
       run:
         working-directory: mcp-server
     steps:
+      # With the tags, which the version comes from.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           name: game
@@ -87,7 +90,10 @@ jobs:
       run:
         working-directory: mcp-server
     steps:
+      # With the tags, which the version comes from.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           name: game
@@ -116,7 +122,10 @@ jobs:
       run:
         working-directory: mcp-server
     steps:
+      # With the tags, which the version comes from.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           name: game

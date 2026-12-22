@@ -97,10 +97,8 @@ impl ServerHandler for McpServer {
             .enable_tools()
             .enable_tool_list_changed()
             .build();
-        let config = ServerConfig::new(capabilities).with_server_info(Implementation::new(
-            env!("CARGO_PKG_NAME"),
-            env!("CARGO_PKG_VERSION"),
-        ));
+        let config = ServerConfig::new(capabilities)
+            .with_server_info(Implementation::new(env!("CARGO_PKG_NAME"), crate::VERSION));
         let guide = (!self.session.late_game).then_some(guide::INSTRUCTIONS);
         let sync = self.sync.as_ref().map(|_| sync::INSTRUCTIONS);
         let instructions: Vec<_> = guide.into_iter().chain(sync).collect();

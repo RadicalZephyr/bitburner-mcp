@@ -126,9 +126,25 @@ async fn a_newer_shim_replaces_an_older_daemon() {
     }
 }
 
+/// Two builds of one release: hashes have no order, but the number of commits
+/// and the time do.
+#[test]
+fn a_later_build_is_newer() {
+    let versions = [
+        "0.1.0-rc.2",
+        "0.1.0-rc.2+6.gd67520a1",
+        "0.1.0-rc.2+6.gd67520a1.dirty.1766400000",
+        "0.1.0-rc.2+6.gd67520a1.dirty.1766400060",
+        "0.1.0-rc.2+10.g00000000",
+        "0.1.0-rc.3",
+    ]
+    .map(|version| semver::Version::parse(version).expect("semver"));
+    assert!(versions.is_sorted_by(|a, b| a < b), "{versions:?}");
+}
+
 #[tokio::test]
 async fn a_shim_leaves_its_own_version_and_newer_ones_alone() {
-    for other in [env!("CARGO_PKG_VERSION"), "99.0.0"] {
+    for other in [bitburner_mcp::VERSION, "99.0.0"] {
         let daemon = Daemon::start(version(Some(other))).await;
         let (mut client, started) = upgrading(daemon.addr);
 

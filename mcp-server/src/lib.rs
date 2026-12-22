@@ -27,6 +27,10 @@ mod sync;
 pub use crate::catalog::{Session, Tier};
 pub use crate::daemon::{DaemonOptions, daemon};
 pub use crate::install::DEFAULT_PORT;
+
+/// The release, and which build it is if it isn't one. `build.rs` makes it.
+pub const VERSION: &str = env!("BUILD_VERSION");
+
 pub use crate::play_style::default_folder;
 pub use crate::script::GameScript;
 pub use crate::shim::{shim, stop};

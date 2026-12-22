@@ -234,7 +234,7 @@ fn is_older(headers: &HeaderMap) -> bool {
     let version = headers
         .get(VERSION_HEADER)
         .and_then(|version| Version::parse(version.to_str().ok()?).ok());
-    let ours = Version::parse(env!("CARGO_PKG_VERSION")).expect("cargo checks it");
+    let ours = Version::parse(crate::VERSION).expect("build.rs makes it");
     version.is_none_or(|version| version < ours)
 }
 

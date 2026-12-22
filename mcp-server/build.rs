@@ -1,7 +1,10 @@
-//! Checks that what `ingame/` builds is there to build in, and lists the guide's pages.
+//! Checks that what `ingame/` builds is there to build in, lists the guide's
+//! pages, and works out our version.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::SystemTime;
 use std::{env, fs, io};
 
 const SCRIPT: &str = "../ingame/dist/mcp/mcp.js";
@@ -9,6 +12,8 @@ const API: &str = "../ingame/generated/api.json";
 const GUIDE: &str = "../guide";
 
 fn main() -> io::Result<()> {
+    println!("cargo::rustc-env=BUILD_VERSION={}", version());
+
     for built in [SCRIPT, API] {
         println!("cargo::rerun-if-changed={built}");
         if !Path::new(built).exists() {
@@ -36,6 +41,66 @@ fn main() -> io::Result<()> {
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("pages.rs"), code)
+}
+
+/// The release, if this is exactly what was tagged as one. Any other build says
+/// how many commits it is after the last tag, which commit it is, and when it
+/// was built if there are changes that aren't committed. Semver compares those
+/// in that order, so a later build counts as newer. Without git it's the release.
+fn version() -> String {
+    let release = env::var("CARGO_PKG_VERSION").unwrap();
+    // Everything that goes into the program, and what says which commit it is.
+    // Cargo runs this every time for one that doesn't exist.
+    let sources = [
+        "src",
+        "Cargo.toml",
+        "Cargo.lock",
+        GUIDE,
+        "../tools.json",
+        "../OPTIONS.md",
+    ];
+    let git_files = [
+        "../.git/logs/HEAD",
+        "../.git/refs/tags",
+        "../.git/packed-refs",
+    ];
+    for path in sources.into_iter().chain(git_files) {
+        if Path::new(path).exists() {
+            println!("cargo::rerun-if-changed={path}");
+        }
+    }
+
+    let Some(commit) = git(&["rev-parse", "--short=8", "HEAD"]) else {
+        return release;
+    };
+    // Like v0.1.0-rc.2-6-gd67520a.
+    let since = git(&["describe", "--tags", "--long", "--match", "v*"])
+        .and_then(|name| name.rsplit('-').nth(1)?.parse::<u32>().ok());
+    let changed = git(&[
+        "status",
+        "--porcelain",
+        "--",
+        ".",
+        "../ingame",
+        GUIDE,
+        "../tools.json",
+    ])
+    .is_some_and(|files| !files.is_empty());
+    if since == Some(0) && !changed {
+        return release;
+    }
+    let mut version = format!("{release}+{}.g{commit}", since.unwrap_or(0));
+    if changed {
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        write!(version, ".dirty.{}", now.unwrap().as_secs()).unwrap();
+    }
+    version
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let output = Command::new("git").args(args).output().ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    output.status.success().then(|| text.trim().to_owned())
 }
 
 fn find(folder: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {

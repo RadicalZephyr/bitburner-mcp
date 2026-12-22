@@ -42,6 +42,10 @@ and `writer` or `player` as the `--tier`.
 
 Includes all of the game's docs. For people who've played it before.
 
+### --version
+
+Shows the version. A build that isn't a release also says which commit it is.
+
 ### --help
 
 Shows this.

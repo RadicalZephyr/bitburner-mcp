@@ -75,7 +75,8 @@ async function check(what, command, args, port) {
         capabilities: {},
         clientInfo: { name: 'try', version: '0' },
     });
-    assert.equal(serverInfo.version, version);
+    // A build that isn't a release says which one it is after a plus.
+    assert.equal(serverInfo.version.split('+')[0], version);
     send({ method: 'notifications/initialized' });
 
     const { tools } = await request(2, 'tools/list', {});
