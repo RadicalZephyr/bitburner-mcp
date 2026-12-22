@@ -1,6 +1,15 @@
 import vm from 'node:vm';
 import type { NS } from '@ns';
 
+/** A server in the fake game, by what `ns` calls say about it. */
+export interface FakeServer {
+    next?: string[];
+    level?: number;
+    money?: number;
+    /** Has none of the numbers, like some kinds of server. */
+    odd?: boolean;
+}
+
 /** What `ns` calls throw once their script is dead. */
 class ScriptDeath extends Error {
     override name = 'ScriptDeath';
@@ -74,6 +83,60 @@ class Process {
     }
 }
 
+/** The `ns` calls about servers. Everything we start runs on home. */
+function serverCalls(
+    script: Process,
+    pid: number,
+    servers: Record<string, FakeServer>,
+    scripts: Map<number, Process>,
+    started: unknown[][],
+) {
+    const find = (name: string) => {
+        script.enter();
+        const server = servers[name];
+        if (server) return server;
+        throw `RUNTIME ERROR\nx.js@home (PID - 1)\n\ncall: Invalid host: '${name}'\n\nStack:\nx.js:L1@code`;
+    };
+    const number = (name: string, value: number) => {
+        if (find(name).odd) throw 'RUNTIME ERROR\n\ncall: not that kind';
+        return value;
+    };
+    return {
+        pid,
+        ramOverride: () => 2.35,
+        scan: (name: string) => find(name).next ?? [],
+        hasRootAccess: (name: string) => Boolean(find(name)),
+        getServerMoneyAvailable: (name: string) =>
+            number(name, (servers[name]?.money ?? 0) + 0.4),
+        getServerMaxMoney: (name: string) => number(name, 1000),
+        getServerSecurityLevel: (name: string) => number(name, 5.004),
+        getServerMinSecurityLevel: (name: string) => number(name, 1),
+        getServerRequiredHackingLevel: (name: string) =>
+            number(name, servers[name]?.level ?? 0),
+        getServerNumPortsRequired: (name: string) => number(name, 0),
+        getServerGrowth: (name: string) => number(name, 10),
+        getServerUsedRam: (name: string) =>
+            find(name) && (name === 'home' ? 5.95 : 1.7),
+        getServerMaxRam: (name: string) => find(name) && 8,
+        ps: (name: string) => {
+            find(name);
+            if (name !== 'home') return [];
+            return [...scripts]
+                .filter(([, { dead }]) => !dead)
+                .map(([id]) => {
+                    const [filename, ...args] = started[id - 1] ?? [];
+                    return {
+                        pid: id,
+                        filename,
+                        args,
+                        threads: 1,
+                        temporary: true,
+                    };
+                });
+        },
+    };
+}
+
 /** Where the first line of a script breaks, if it does. */
 function syntaxErrorColumn(script: string): number | undefined {
     try {
@@ -93,12 +156,14 @@ function syntaxErrorColumn(script: string): number | undefined {
  * @param freeGb - RAM left for `mcp.js` to claim
  * @param self - The file `mcp.js` runs from
  * @param args - Its arguments
+ * @param servers - What the scripts it starts can see
  * @returns The game, with `ns` as `mcp.js` sees it
  */
 export function fakeGame(
     freeGb = 100,
     self = 'mcp/mcp.js',
     args: unknown[] = [],
+    servers: Record<string, FakeServer> = {},
 ) {
     const resident = new Process();
     const scripts = new Map<number, Process>();
@@ -163,7 +228,12 @@ export function fakeGame(
             // Named like the game names it, so that stacks look the same.
             const named = `${text}\n//# sourceURL=home/${file}`;
             import(`data:text/javascript,${encodeURIComponent(named)}`)
-                .then((module) => module.main(script.base(args)))
+                .then((module) =>
+                    module.main({
+                        ...script.base(args),
+                        ...serverCalls(script, pid, servers, scripts, started),
+                    }),
+                )
                 .then(end, end);
             return pid;
         },

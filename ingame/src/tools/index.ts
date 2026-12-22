@@ -2,10 +2,12 @@ import type { NS } from '@ns';
 import type { Tool } from '../connection.ts';
 import type { OnDemand } from '../on_demand.ts';
 import type { Queue } from '../queue.ts';
+import { createRunner } from '../runner.ts';
 import type { Scripts } from '../scripts.ts';
 import { createFileTools } from './files.ts';
 import { player } from './player.ts';
 import { createRunCode } from './run_code.ts';
+import { createServers } from './servers.ts';
 
 /**
  * Every tool the game can run. The names have to match `tools.json`.
@@ -24,9 +26,11 @@ export function gameTools(
     scripts: Scripts,
     onDemand: OnDemand,
 ): Record<string, Tool> {
+    const runner = createRunner(ns, queue, scripts);
     return {
         player: () => queue(() => player(ns)),
         ...createFileTools(ns, queue, scripts, onDemand),
-        run_code: createRunCode(ns, queue, scripts),
+        servers: createServers(runner),
+        run_code: createRunCode(runner),
     };
 }

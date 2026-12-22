@@ -37,6 +37,27 @@
   },
   {
     "tier": "analyst",
+    "name": "servers",
+    "description": "Look at the servers in the running Bitburner game. With `hosts`, it returns how each of them is doing now: root access, money, security, RAM and running scripts. Without it, it returns a table of every server that can be reached, easiest to hack first, with what doesn't change much: `connectFrom` is the server to connect from on the way there, and money and RAM are the maximum. RAM is in GB. This starts a script on home that needs about 2.5GB of free RAM for a moment.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "hosts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Names of servers, for example `n00dles`. Leave it out for the table of all of them"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Look at servers",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
     "name": "list_files",
     "description": "List the files on the player's home server in Bitburner: scripts, text files, programs, messages and coding contracts. Everything under `mcp/` belongs to this MCP server, not to the player.",
     "inputSchema": {

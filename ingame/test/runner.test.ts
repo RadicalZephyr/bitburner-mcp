@@ -5,18 +5,15 @@ import { createOnDemand } from '../src/on_demand.ts';
 import { createQueue } from '../src/queue.ts';
 import { createScripts } from '../src/scripts.ts';
 import { gameTools } from '../src/tools/index.ts';
-import { createRunCode } from '../src/tools/run_code.ts';
+import { createRunner } from '../src/runner.ts';
 import { fakeGame } from './fake_game.ts';
 
-/** The tool in a fake game, with a time limit short enough to hit. */
+/** The runner in a fake game, with a time limit short enough to hit. */
 function start(game = fakeGame()) {
-    const tool = createRunCode(
-        game.ns,
-        createQueue(),
-        createScripts(game.ns, createOnDemand(game.ns)),
-        200,
-    );
-    return { game, run: (code: string) => tool({ code }) };
+    const { ns } = game;
+    const scripts = createScripts(ns, createOnDemand(ns));
+    const runner = createRunner(ns, createQueue(), scripts, 200);
+    return { game, run: (code: string) => runner('mcp/test.js', code) };
 }
 
 test('returns the value and what the code printed', async () => {
@@ -51,12 +48,12 @@ test('gives the line of an error in the code', async () => {
 
 test('leaves our wrapper out of the errors from ns', async () => {
     const { run } = start();
-    const stack = 'Stack:\\nmcp/run_code.js:L3@code';
+    const stack = 'Stack:\\nmcp/test.js:L3@code';
 
     for (const main of ['main', 'async main']) {
         await assert.rejects(
-            run(`throw "bad\\n\\n${stack}\\nmcp/run_code.js:L4@${main}"`),
-            { message: 'bad\n\nStack:\nmcp/run_code.js:L3@code' },
+            run(`throw "bad\\n\\n${stack}\\nmcp/test.js:L4@${main}"`),
+            { message: 'bad\n\nStack:\nmcp/test.js:L3@code' },
         );
     }
 });
@@ -84,7 +81,7 @@ test('says so when the player kills the script', async () => {
 
     await assert.rejects(result, {
         message:
-            'The code was killed before it finished.\n\nIt had printed:\nhi',
+            'The script was killed before it finished.\n\nIt had printed:\nhi',
     });
 });
 
@@ -103,7 +100,7 @@ test('stops code that takes too long', async () => {
     ]) {
         await assert.rejects(run(code), {
             message:
-                'The code was still going after 0.2 seconds, so it was stopped.\n\nIt had printed:\nhi',
+                'The script was still going after 0.2 seconds, so it was stopped.\n\nIt had printed:\nhi',
         });
     }
     assert.ok([...game.scripts.values()].every((script) => script.dead));

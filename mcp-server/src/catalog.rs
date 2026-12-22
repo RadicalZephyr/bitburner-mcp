@@ -129,16 +129,33 @@ enum ObjectType {
 #[serde(deny_unknown_fields)]
 struct Property {
     r#type: PropertyType,
+    /// What's in the list, if it's an array.
+    items: Option<Items>,
     #[serde(rename = "description")]
     _description: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+/// Lists can only have strings in them so far.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Items {
+    #[serde(rename = "type")]
+    _type: ItemType,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ItemType {
+    String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum PropertyType {
     String,
     Number,
     Boolean,
+    Array,
 }
 
 impl Catalog {
@@ -187,6 +204,12 @@ impl Entry {
                 PropertyType::String => (value.is_string(), "a string"),
                 PropertyType::Number => (value.is_number(), "a number"),
                 PropertyType::Boolean => (value.is_boolean(), "a boolean"),
+                PropertyType::Array => {
+                    let strings = value
+                        .as_array()
+                        .is_some_and(|items| items.iter().all(Value::is_string));
+                    (strings, "a list of strings")
+                }
             };
             ensure!(fits, "`{name}` has to be {expected}.");
         }
@@ -202,6 +225,12 @@ impl InputSchema {
             !schema.additional_properties,
             "additionalProperties has to be false"
         );
+        for (name, property) in &schema.properties {
+            ensure!(
+                property.items.is_some() == (property.r#type == PropertyType::Array),
+                "{name} needs items if it's an array, and only then"
+            );
+        }
         for name in &schema.required {
             ensure!(
                 schema.properties.contains_key(name),

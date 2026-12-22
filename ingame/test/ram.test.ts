@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
-import { wrap } from '../src/tools/run_code.ts';
+import { wrap } from '../src/runner.ts';
+import { detailsOf, SURVEY } from '../src/tools/servers.ts';
 
 const root = new URL('../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -61,6 +62,30 @@ test('mcp.js only names the ns functions it means to pay for', () => {
     assert.deepEqual([...names], ['getPlayer']);
 });
 
-test('the script around run_code costs nothing', () => {
+test('the script around the code we run costs nothing', () => {
     assert.deepEqual([...charged(wrap(''))], []);
+});
+
+// A script needs 1.6GB on top of these.
+test('looking at servers costs what we say it does', () => {
+    assert.deepEqual([...charged(wrap(detailsOf(['x'])))].sort(), [
+        'getServerMaxMoney', // 0.1
+        'getServerMaxRam', // 0.05
+        'getServerMinSecurityLevel', // 0.1
+        'getServerMoneyAvailable', // 0.1
+        'getServerSecurityLevel', // 0.1
+        'getServerUsedRam', // 0.05
+        'hasRootAccess', // 0.05
+        'ps', // 0.2
+    ]);
+    assert.deepEqual([...charged(wrap(SURVEY))].sort(), [
+        'getServerGrowth', // 0.1
+        'getServerMaxMoney', // 0.1
+        'getServerMaxRam', // 0.05
+        'getServerMinSecurityLevel', // 0.1
+        'getServerNumPortsRequired', // 0.1
+        'getServerRequiredHackingLevel', // 0.1
+        'hasRootAccess', // 0.05
+        'scan', // 0.2
+    ]);
 });

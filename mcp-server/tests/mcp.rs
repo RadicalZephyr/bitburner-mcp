@@ -174,6 +174,14 @@ async fn arguments_that_do_not_fit_never_reach_the_game() {
         assert_eq!(error_text(&response), problem);
     }
 
+    for hosts in [json!("n00dles"), json!([1]), json!([["n00dles"]])] {
+        let response = client.call("servers", json!({"hosts": hosts})).await;
+        assert_eq!(
+            error_text(&response),
+            "`hosts` has to be a list of strings."
+        );
+    }
+
     // The first call the game sees is a good one.
     assert_works(&mut client, &mut game).await;
 }
@@ -195,6 +203,7 @@ fn each_tier_has_the_tools_it_promises() {
         [
             "read_guide",
             "player",
+            "servers",
             "list_files",
             "read_file",
             "check_ram"

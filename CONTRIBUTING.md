@@ -161,5 +161,6 @@ Two rules come from the game:
   `ns.print` counts. Tool calls can overlap, so each tool queues its own.
 - Don't give anything the name of an `ns` function. The game charges RAM by
   name, so a local variable called `run` costs 1GB. When you do mean to pay for
-  one, add it to `ingame/src/on_demand.ts` if not every session needs it, or
-  else to the list in `ingame/test/ram.test.ts`.
+  one, use a script that `ingame/src/runner.ts` starts, like `servers` does. It
+  gives its RAM back, and `mcp.js` never does. For something small,
+  `ingame/src/on_demand.ts` will do.
