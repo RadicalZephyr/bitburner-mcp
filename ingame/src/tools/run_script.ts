@@ -105,7 +105,8 @@ if (!ns.scp(${names}, ${to}, 'home')) {
     throw new Error('The files could not be copied to ' + ${to} + '. ' + (ns.getScriptLogs().at(-1) ?? ''));
 }`;
     return `
-ns.enableLog('ALL');${host === 'home' ? '' : copy}
+ns.enableLog('ALL');
+ns.clearLog();${host === 'home' ? '' : copy}
 return ns.ps(${to})
     .filter(({ filename }) => filename === ${JSON.stringify(path)})
     .map(({ pid }) => pid);`;
@@ -138,6 +139,7 @@ export function start(
         .join(', ');
     return `
 ns.enableLog('ALL');
+ns.clearLog();
 return ns.exec(${call});`;
 }
 

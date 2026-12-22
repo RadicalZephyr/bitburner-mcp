@@ -57,7 +57,10 @@ class Process {
             },
             tprint: () => this.enter(),
             disableLog: () => this.enter(),
-            enableLog: () => this.enter(),
+            enableLog: (name: string) => {
+                this.enter();
+                this.logs.push(`enableLog: Enabled logging for ${name}`);
+            },
             clearLog: () => {
                 this.enter();
                 this.logs = [];

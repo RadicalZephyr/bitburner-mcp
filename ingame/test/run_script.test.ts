@@ -163,7 +163,12 @@ test('says what is wrong with the server', async () => {
 
     await assert.rejects(
         run({ path: 'stays.js', host: 'nope' }),
-        /Invalid host: 'nope'/,
+        (error: Error) => {
+            assert.match(error.message, /Invalid host: 'nope'/);
+            // None of our own step's log.
+            assert.doesNotMatch(error.message, /enableLog/);
+            return true;
+        },
     );
     await assert.rejects(
         run({ path: 'stays.js', host: 'locked' }),
