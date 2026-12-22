@@ -13,6 +13,7 @@ interface Watched {
     columns: string[];
     rows: (number | null)[][];
     income: Record<string, { total: number; perSecond: number }>;
+    hackingXp: { total: number; perSecond: number };
 }
 
 function start() {
@@ -47,6 +48,7 @@ test('takes samples on time, with one at each end', async () => {
     assert.deepEqual(columns, [
         'second',
         'cash',
+        'hacking',
         'near money',
         'near security',
         'odd money',
@@ -57,8 +59,8 @@ test('takes samples on time, with one at each end', async () => {
         const off = Math.abs(Number(rows[index]?.[0]) - second);
         assert.ok(off < 0.11, `${rows[index]?.[0]} should be ${second}`);
     }
-    assert.deepEqual(rows[0]?.slice(1), [100, 70, 5, null, null]);
-    assert.deepEqual(rows[3]?.slice(1), [100, 90, 5, null, null]);
+    assert.deepEqual(rows[0]?.slice(1), [100, 10, 70, 5, null, null]);
+    assert.deepEqual(rows[3]?.slice(1), [100, 10, 90, 5, null, null]);
 });
 
 test('says what was made and spent, and names nothing else', async () => {
@@ -77,6 +79,25 @@ test('says what was made and spent, and names nothing else', async () => {
     // 1000 in 0.4 seconds, but timers can be off either way.
     assert.ok(rate > 1500 && rate < 2700, String(rate));
     assert.equal(rows.length, 2);
+});
+
+test('says how much hacking XP was gained', async () => {
+    const { game, watch } = start();
+
+    const watching = watch({ seconds: 0.4, every: 5 });
+    await sleep(150);
+    game.levels.hacking = 12;
+    game.levels.xp += 1000;
+    const { hackingXp, rows } = await watching;
+
+    assert.equal(hackingXp.total, 1000);
+    // Timers can be off either way.
+    const rate = hackingXp.perSecond;
+    assert.ok(rate > 1500 && rate < 2700, String(rate));
+    assert.deepEqual(
+        rows.map((row) => row[2]),
+        [10, 12],
+    );
 });
 
 test('complains about an unknown server before waiting', async () => {

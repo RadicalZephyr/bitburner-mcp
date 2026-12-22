@@ -44,7 +44,7 @@
   {
     "tier": "analyst",
     "name": "player",
-    "description": "Read the current state of the player in the running Bitburner game: money, skills, HP, location, joined factions and jobs.",
+    "description": "Read the current state of the player in the running Bitburner game: money, skills, hacking XP, HP, location, joined factions and jobs.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -59,7 +59,7 @@
   {
     "tier": "analyst",
     "name": "servers",
-    "description": "Look at the servers in the running Bitburner game. With `hosts`, it returns how each of them is doing now: root access, money, security, RAM and running scripts, with the `pid` that `ns.getScriptLogs` and `ns.kill` take. Without it, it returns a table of every server that can be reached, easiest to hack first, with what doesn't change much: `connectFrom` is the server to connect from on the way there, and money and RAM are the maximum. With `summary`, it adds up what's running instead: RAM over all servers with root access, and the threads of each script by its first argument, which is often its target. RAM is in GB. This starts a script on home that needs about 2.5GB of free RAM for a moment.",
+    "description": "Look at the servers in the running Bitburner game, in one of three ways: some of them in detail (`hosts`), totals of RAM and threads (`summary`), or a table of all of them. With `hosts`, it returns how each of them is doing now: root access, money, security, RAM and running scripts, with the `pid` that `ns.getScriptLogs` and `ns.kill` take. Without either, it returns a table of every server that can be reached, easiest to hack first, with what doesn't change much: `connectFrom` is the server to connect from on the way there, and money and RAM are the maximum. With `summary`, it adds up what's running instead: RAM over all servers with root access, and the threads of each script by its first argument, which is often its target. RAM is in GB. This starts a script on home that needs about 2.5GB of free RAM for a moment.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -85,7 +85,7 @@
     "tier": "analyst",
     "may_take_seconds": 300,
     "name": "watch",
-    "description": "Watch the running Bitburner game for a while, to see how things change or how much money comes in. It takes `seconds` to answer, and some clients move a call that takes more than about two minutes to the background, so stay under that if you need the answer before doing anything else. Returns a table with the player's cash, and the money and security of each server in `hosts`, at every sample. `income` has what was made (or spent, if it's negative) in that time, by source, so spending doesn't hide earnings. This runs a script on home that needs 2.85GB of free RAM until it's done.",
+    "description": "Watch the running Bitburner game for a while, to see how things change or how much money comes in. It takes `seconds` to answer, and some clients move a call that takes more than about two minutes to the background, so stay under that if you need the answer before doing anything else. Returns a table with the player's cash and hacking level, and the money and security of each server in `hosts`, at every sample. `income` has what was made (or spent, if it's negative) in that time, by source, so spending doesn't hide earnings, and `hackingXp` the hacking XP that was gained. This runs a script on home that needs 3.35GB of free RAM until it's done.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -115,7 +115,7 @@
     "tier": "analyst",
     "may_take_seconds": 1500,
     "name": "wait_until",
-    "description": "Wait for something to happen in the running Bitburner game, and answer as soon as it does. Give one or more conditions: any one of them is enough. `happened` has the ones that were met, and is empty if the time ran out first. `now` has the values at that moment. Use this instead of checking again and again. Some clients move a call that takes more than about two minutes to the background and tell you when it's done, so you can do other things in the meantime. This runs a script on home that needs 2.2GB of free RAM until it's done.",
+    "description": "Wait for something to happen in the running Bitburner game, and answer as soon as it does. Give one or more conditions: any one of them is enough. `happened` has the ones that were met, and is empty if the time ran out first. `now` has the values at that moment. Use this instead of checking again and again. Some clients move a call that takes more than about two minutes to the background and tell you when it's done, so you can do other things in the meantime. For a condition that isn't here, write a script that ends once it's true, start it, and wait for that with `pid_ends`. This runs a script on home that needs 2.2GB of free RAM until it's done.",
     "inputSchema": {
       "type": "object",
       "properties": {

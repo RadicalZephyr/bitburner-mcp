@@ -18,6 +18,7 @@ export function player(ns: NS) {
         // Intelligence stays 0 until the player unlocks it, and is a spoiler
         // until then.
         skills: intelligence > 0 ? all.skills : skills,
+        hackingXp: Math.round(all.exp.hacking),
         city: all.city,
         location: all.location,
         jobs: all.jobs,

@@ -34,7 +34,8 @@ export function createWatch(runner: Runner): Tool {
 }
 
 /**
- * Take samples, and say where money came from and went to in the meantime.
+ * Take samples, and say how much hacking XP was gained and where money came from
+ * and went to in the meantime.
  *
  * The game lists every source there is, and some of their names give away what
  * comes later. A source that changed is one the player has already met, so
@@ -67,13 +68,16 @@ const ask = (question) => {
 const began = Date.now();
 const passed = () => (Date.now() - began) / 1000;
 const before = ns.getMoneySources().sinceStart;
+const xpBefore = ns.getPlayer().exp.hacking;
 const rows = [];
 for (let at = 0; ; at = Math.min(at + ${every}, ${seconds})) {
     // Counted from the beginning, so that delays don't add up.
     await ns.sleep(Math.max(at - passed(), 0) * 1000);
+    const { money, skills } = ns.getPlayer();
     rows.push([
         round(passed(), 1),
-        Math.round(ns.getServerMoneyAvailable('home')),
+        Math.round(money),
+        skills.hacking,
         ...hosts.flatMap((host) => [
             ask(() => Math.round(ns.getServerMoneyAvailable(host))),
             ask(() => round(ns.getServerSecurityLevel(host), 2)),
@@ -82,6 +86,7 @@ for (let at = 0; ; at = Math.min(at + ${every}, ${seconds})) {
     if (at >= ${seconds}) break;
 }
 const after = ns.getMoneySources().sinceStart;
+const xp = ns.getPlayer().exp.hacking - xpBefore;
 const took = Math.max(passed(), 0.001);
 const income = {};
 for (const [source, amount] of Object.entries(after)) {
@@ -90,8 +95,9 @@ for (const [source, amount] of Object.entries(after)) {
     income[source] = { total: Math.round(change), perSecond: Math.round(change / took) };
 }
 return {
-    columns: ['second', 'cash', ...hosts.flatMap((host) => [host + ' money', host + ' security'])],
+    columns: ['second', 'cash', 'hacking', ...hosts.flatMap((host) => [host + ' money', host + ' security'])],
     rows,
     income,
+    hackingXp: { total: Math.round(xp), perSecond: Math.round(xp / took) },
 };`;
 }

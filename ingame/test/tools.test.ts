@@ -60,6 +60,7 @@ test('player leaves out spoilers, multipliers and playtime', () => {
         money: 1000,
         hp: { current: 10, max: 10 },
         skills,
+        hackingXp: 500,
         city: 'Sector-12',
         location: 'Travel Agency',
         jobs: {},

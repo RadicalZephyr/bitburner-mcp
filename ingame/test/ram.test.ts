@@ -120,6 +120,7 @@ test('no step of starting a script needs more than 3GB', () => {
 test('watching costs what we say it does', () => {
     assert.deepEqual([...charged(wrap(sample(['x'], 1, 1)))].sort(), [
         'getMoneySources', // 1
+        'getPlayer', // 0.5
         'getServerMoneyAvailable', // 0.1
         'getServerSecurityLevel', // 0.1
         'hasRootAccess', // 0.05

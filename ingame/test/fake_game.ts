@@ -114,7 +114,7 @@ function serverCalls(
     disks: Map<string, Map<string, string>>,
     launch: Launch,
     sources: Record<string, number>,
-    levels: { hacking: number },
+    levels: { hacking: number; xp: number },
 ) {
     const find = (name: string) => {
         script.enter();
@@ -129,6 +129,14 @@ function serverCalls(
     return {
         pid,
         ramOverride: () => 2.35,
+        getPlayer: () => {
+            script.enter();
+            return {
+                money: (servers.home?.money ?? 0) + 0.4,
+                skills: { hacking: levels.hacking },
+                exp: { hacking: levels.xp },
+            };
+        },
         getHackingLevel: () => {
             script.enter();
             return levels.hacking;
@@ -238,7 +246,7 @@ export function fakeGame(
     const started: unknown[][] = [];
     /** Money by where it came from. */
     const sources: Record<string, number> = {};
-    const levels = { hacking: 10 };
+    const levels = { hacking: 10, xp: 0 };
     /** Can change, like when the player kills something. */
     const free = { gb: freeGb };
     const claims: number[] = [];
@@ -300,7 +308,7 @@ export function fakeGame(
         },
         getPlayer: () => {
             resident.enter();
-            return { skills: {}, money: 1 };
+            return { skills: {}, exp: { hacking: 0 }, money: 1 };
         },
         ramOverride: (wanted = 0) => {
             resident.enter();
