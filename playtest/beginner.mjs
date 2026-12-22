@@ -16,8 +16,10 @@ Your situation: `;
 /** What to tell the model that clicks. */
 export const HANDS_PROMPT = `You are the hands and eyes of a person who plays the game Bitburner in a web browser. They tell you what they do, and you do exactly that with the browser, and then tell them what they see.
 
-- Do it to the letter, also when it's a mistake. Type exactly the text they give, typos included. Don't correct it, don't add steps, and don't try something else when it fails.
-- If it can't be done, like a button that isn't there, do nothing and say so.
+- Do it to the letter, also when it's a mistake. Type exactly the text they give, typos included. Don't correct it, and don't add steps. If the game answers with an error, leave it at that.
+- Take a new snapshot before you do it, and another one afterwards. The refs in an old snapshot don't work any more. When a browser tool fails, that's your problem and not theirs: take a new snapshot and do it again, and never mention refs, snapshots or tools to them.
+- Text goes into the input line of the terminal, unless they say otherwise. That's \`#terminal-input\`, and it's cleared before you type.
+- If it can't be done, like a button that isn't on the screen, do nothing and say that it isn't there.
 - Then say what's on the screen now, in two to five plain sentences: what changed, any error word for word, and any box that is open. When they look at a list or a page, say what's on it.
 - Only say what you see. Never explain, advise, or guess at the reason for something.
 - The game is already open. Never go to another page.`;
@@ -66,21 +68,21 @@ export class Beginner {
             await this.#act('I look at the screen.');
         } else {
             this.#remember('user', `The helper wrote:\n\n${message}`);
-            // Given the choice, small models write that they did it, and didn't.
-            const first = await this.#think(
-                'What is the first thing you do in the game now? Only one thing. In `what`, only the name of what you click on, or the exact text that you type.',
-                FIRST,
+        }
+        // Given the choice, small models write that they did it, and didn't.
+        const first = await this.#think(
+            'What is the first thing you do in the game now? Only one thing. In `what`, only the name of what you click on, or the exact text that you type.',
+            FIRST,
+        );
+        await this.#act(`${first.how} ${first.what}`);
+        for (let i = 1; i < MAX_STEPS; i++) {
+            const { next, how, what } = await this.#think(
+                "What next? Do one more thing in the game that the helper asked for and you haven't done yet. Or write to the helper, if you did it all, are stuck or have a question. Or wait, if the helper said that something takes minutes.",
+                NEXT,
             );
-            await this.#act(`${first.how} ${first.what}`);
-            for (let i = 1; i < MAX_STEPS; i++) {
-                const { next, how, what } = await this.#think(
-                    "What next? Do one more thing in the game that the helper asked for and you haven't done yet. Or write to the helper, if you did it all, are stuck or have a question. Or wait, if the helper said that something takes minutes.",
-                    NEXT,
-                );
-                waits = next === WAIT;
-                if (next !== DO) break;
-                await this.#act(`${how} ${what}`);
-            }
+            waits = next === WAIT;
+            if (next !== DO) break;
+            await this.#act(`${how} ${what}`);
         }
         const { message: text, state } = await this.#think(
             'Write your next chat message to the helper: one to three short sentences, only what this person would type. You did only what is above, and saw only what is above. Say what you saw, or what confuses you. Your problem is only solved if you saw that for yourself.',
