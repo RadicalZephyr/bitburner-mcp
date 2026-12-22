@@ -10,8 +10,21 @@ Ask Claude about your Bitburner game. It sees where you are, and gives you one s
 4. If you're new to Bitburner, follow the game's own tutorial first. Claude can help if you get stuck.
 5. In a new chat, ask **"What should I do now in Bitburner?"** Claude tells you how to connect the game.
 
+## Update
+
+There are no automatic updates yet, so do this for each new version:
+
+1. Download the new `.mcpb` file and install it the same way, over the old one.
+2. Quit Claude Desktop, open it again, and start a new chat.
+
+If installing fails because a file is in use, quit Claude Desktop, wait a minute, and try again.
+
+You don't have to do anything in the game. The script there updates itself, and your answers and permissions stay as they are.
+
+## Good to know
+
 It only reads your game until you say otherwise. The first time Claude wants to save or run a script, the game asks you.
 
 The program isn't signed, so Windows may warn you about it.
 
-For other AI apps, get the archive for your system. It has the program and `OPTIONS.md`, which says how to set it up.
+For other AI apps, get the archive for your system. It has the program and `OPTIONS.md`, which says how to set it up. To update, quit the app, wait a minute, and put the new files in place of the old ones.
