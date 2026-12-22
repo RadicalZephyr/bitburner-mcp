@@ -38,7 +38,7 @@ export function gameTools(
         servers: createServers(runner),
         watch: createWatch(runner),
         script_log: createScriptLog(ns, queue, runner),
-        run_script: createRunScript(queue, scripts, files, runner),
+        run_script: createRunScript(ns, queue, scripts, files, runner),
         run_code: createRunCode(runner),
     };
 }

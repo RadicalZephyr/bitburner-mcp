@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { wrap } from '../src/runner.ts';
 import { statusOf } from '../src/script_status.ts';
 import { prepare, start } from '../src/tools/run_script.ts';
-import { detailsOf, SURVEY } from '../src/tools/servers.ts';
+import { detailsOf, SURVEY, totalsOf } from '../src/tools/servers.ts';
 import { sample } from '../src/tools/watch.ts';
 
 const root = new URL('../', import.meta.url);
@@ -89,6 +89,13 @@ test('looking at servers costs what we say it does', () => {
         'getServerNumPortsRequired', // 0.1
         'getServerRequiredHackingLevel', // 0.1
         'hasRootAccess', // 0.05
+        'scan', // 0.2
+    ]);
+    assert.deepEqual([...charged(wrap(totalsOf([])))].sort(), [
+        'getServerMaxRam', // 0.05
+        'getServerUsedRam', // 0.05
+        'hasRootAccess', // 0.05
+        'ps', // 0.2
         'scan', // 0.2
     ]);
 });

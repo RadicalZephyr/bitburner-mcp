@@ -19,7 +19,7 @@ interface Result {
     pid: number;
     running: boolean;
     log: string[];
-    stopped: number[];
+    stopped: { pid: number; log: string[] }[];
     otherCopies: number[];
 }
 
@@ -35,7 +35,7 @@ function start() {
     const scripts = createScripts(ns, onDemand);
     const runner = createRunner(ns, queue, scripts, 2000);
     const files = createFiles(scripts, onDemand);
-    const tool = createRunScript(queue, scripts, files, runner);
+    const tool = createRunScript(ns, queue, scripts, files, runner);
     game.files.set('stays.js', STAYS);
     game.files.set('ends.js', ENDS);
     const run = async (args: object) =>
@@ -111,13 +111,33 @@ test('replace stops every copy there, and nothing else', async () => {
 
     assert.deepEqual(
         result.stopped,
-        old.map(({ pid }) => pid),
+        old.map(({ pid }, index) => ({
+            pid,
+            log: [`started with [${index + 1}]`],
+        })),
     );
     assert.deepEqual(result.otherCopies, []);
     assert.equal(running('far').length, 2);
     for (const { pid } of kept) {
         assert.equal(game.scripts.get(pid)?.dead, false);
     }
+});
+
+test('keeps the end of the old log, even if there is none', async () => {
+    const { game, run } = start();
+    const lines = 'for (let i = 1; i <= 30; i++) ns.print(`line ${i}`);';
+    const stays = (body: string) =>
+        `export async function main(ns) { ${body} await ns.sleep(1e6); }`;
+    game.files.set('stays.js', stays(lines));
+    await run({ path: 'stays.js' });
+
+    game.files.set('stays.js', stays(''));
+    const second = await run({ path: 'stays.js', replace: true });
+    assert.equal(second.stopped[0]?.log.length, 10);
+    assert.equal(second.stopped[0]?.log.at(-1), 'line 30');
+
+    const third = await run({ path: 'stays.js', replace: true });
+    assert.deepEqual(third.stopped, [{ pid: second.pid, log: [] }]);
 });
 
 test('a mistake in the files leaves the old copy running', async () => {
@@ -153,7 +173,7 @@ test('says why it did not start, and whether the old copy is gone', async () => 
     }
     await assert.rejects(
         run({ path: 'stays.js', host: 'far', replace: true }),
-        /26\.60GB.*old copy was already stopped/,
+        /26\.60GB.*old copy was already stopped[^]*end of its log[^]*started with \[\]/,
     );
     assert.equal(running('far').length, 0);
 });

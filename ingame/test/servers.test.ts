@@ -125,3 +125,36 @@ test('explains when there is too little RAM', async () => {
 
     await assert.rejects(look(), /isn't enough free RAM/);
 });
+
+test('adds up RAM and threads, without our own scripts', async () => {
+    const { game, runner, look } = start();
+    const stays = 'export async function main(ns) { await ns.sleep(1e6); }';
+    game.files.set('grow.js', stays);
+    await runner(
+        'mcp/launch.js',
+        `ns.scp(['grow.js'], 'near', 'home');
+        ns.scp(['grow.js'], 'far', 'home');
+        ns.exec('grow.js', 'near', 3, 'n00dles', 1);
+        ns.exec('grow.js', 'far', 4, 'n00dles', 2);
+        ns.exec('grow.js', 'far', 5, 'joesguns');
+        ns.exec('grow.js', 'home', 1);`,
+    );
+
+    // The fake home uses 5.95GB with our script's 2.35GB, and the rest 1.7GB.
+    assert.deepEqual(await look({ summary: true }), {
+        servers: 4,
+        maxRam: 32,
+        usedRam: 8.7,
+        columns: ['script', 'firstArg', 'threads', 'onServers'],
+        rows: [
+            ['grow.js', 'n00dles', 7, 2],
+            ['grow.js', 'joesguns', 5, 1],
+            ['grow.js', null, 1, 1],
+        ],
+        rowsLeftOut: 0,
+    });
+    const near = await look({ summary: true, hosts: ['near'] });
+    assert.deepEqual((near as { rows: unknown }).rows, [
+        ['grow.js', 'n00dles', 3, 1],
+    ]);
+});

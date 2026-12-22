@@ -2,8 +2,8 @@ import type { Tool } from '../connection.ts';
 import type { Runner } from '../runner.ts';
 
 /**
- * Make the tool that looks at servers: the ones it's asked for in detail, or
- * all of them in a table.
+ * Make the tool that looks at servers: the ones it's asked for in detail, all
+ * of them in a table, or what's running on them added up.
  *
  * It runs as a script, because `mcp.js` would never get back the RAM for all
  * these `ns` functions. That's also why the code below is text: the game would
@@ -13,9 +13,14 @@ import type { Runner } from '../runner.ts';
  * @returns The tool
  */
 export function createServers(runner: Runner): Tool {
-    return async ({ hosts }) => {
+    return async ({ hosts, summary }) => {
         const asked = (hosts ?? []) as string[];
-        const code = asked.length > 0 ? detailsOf(asked) : SURVEY;
+        const code =
+            summary === true
+                ? totalsOf(asked)
+                : asked.length > 0
+                  ? detailsOf(asked)
+                  : SURVEY;
         const { value } = await runner('mcp/servers.js', code);
         return value;
     };
@@ -92,3 +97,48 @@ return {
     columns: ['host', 'connectFrom', 'root', 'hackingLevel', 'portsNeeded', 'maxRam', 'maxMoney', 'minSecurity', 'growth'],
     rows,
 };`;
+
+/** The most rows of scripts to return: the ones with the most threads. */
+const MAX_ROWS = 50;
+
+/**
+ * RAM and threads, added up over the servers with root access.
+ *
+ * @param hosts - The servers to count, or none for every one we can reach
+ * @returns Code for the runner
+ */
+export function totalsOf(hosts: string[]): string {
+    const all = `
+const hosts = new Set(['home']);
+for (const host of hosts) for (const next of ns.scan(host)) hosts.add(next);`;
+    const some = `
+const hosts = new Set(${JSON.stringify(hosts)});`;
+    return `${hosts.length > 0 ? some : all}
+let count = 0, maxRam = 0, usedRam = 0;
+const totals = new Map();
+for (const host of hosts) {
+    if (!ns.hasRootAccess(host)) continue;
+    count += 1;
+    maxRam += ns.getServerMaxRam(host);
+    usedRam += ns.getServerUsedRam(host) - (host === 'home' ? ns.ramOverride() : 0);
+    for (const { filename, args, threads } of ns.ps(host)) {
+        if (filename.startsWith('mcp/')) continue;
+        const key = JSON.stringify([filename, args[0] ?? null]);
+        const total = totals.get(key) ?? { threads: 0, hosts: new Set() };
+        total.threads += threads;
+        total.hosts.add(host);
+        totals.set(key, total);
+    }
+}
+const rows = [...totals]
+    .map(([key, { threads, hosts }]) => [...JSON.parse(key), threads, hosts.size])
+    .sort((a, b) => b[2] - a[2]);
+return {
+    servers: count,
+    maxRam,
+    usedRam: Math.round(usedRam * 100) / 100,
+    columns: ['script', 'firstArg', 'threads', 'onServers'],
+    rows: rows.slice(0, ${MAX_ROWS}),
+    rowsLeftOut: Math.max(rows.length - ${MAX_ROWS}, 0),
+};`;
+}

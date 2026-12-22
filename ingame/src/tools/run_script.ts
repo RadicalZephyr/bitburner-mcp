@@ -8,12 +8,21 @@ import { LINES, statusOf, type Status } from '../script_status.ts';
 
 type Args = NS['args'];
 
+/** A copy we stopped, and the end of its log. */
+interface Stopped {
+    pid: number;
+    log: string[];
+}
+
 /** Where our steps go. They run one after the other, never together. */
 const STEP = 'mcp/run_script.js';
 
 const DEFAULT_WAIT = 2;
 /** The runner stops a step at 25 seconds. */
 const MAX_WAIT = 20;
+
+/** How many lines to keep of the log of a copy we stop. */
+const LAST_LINES = 10;
 
 /**
  * Make the tool that starts a script on any server, after bringing its files
@@ -22,6 +31,7 @@ const MAX_WAIT = 20;
  * Each step is a small script of its own. One that did it all would need 4.2GB,
  * which doesn't fit next to `mcp.js` on a new player's home.
  *
+ * @param ns - Netscript API
  * @param queue - The one queue for `ns` calls
  * @param scripts - Starts and kills scripts
  * @param files - Looks at files on home
@@ -29,6 +39,7 @@ const MAX_WAIT = 20;
  * @returns The tool
  */
 export function createRunScript(
+    ns: NS,
     queue: Queue,
     scripts: Scripts,
     files: Files,
@@ -59,8 +70,18 @@ export function createRunScript(
 
         const before = await runner(STEP, prepare(host, path, others));
         const copies = before.value as number[];
-        const stopped = given.replace === true ? copies : [];
-        await queue(() => stopped.forEach((pid) => scripts.stop(pid)));
+        const replace = given.replace === true;
+        const stopped: Stopped[] = [];
+        if (replace) {
+            await queue(() => {
+                for (const pid of copies) {
+                    // The game soon forgets it once it's stopped.
+                    const log = ns.getScriptLogs(pid).slice(-LAST_LINES);
+                    scripts.stop(pid);
+                    stopped.push({ pid, log });
+                }
+            });
+        }
 
         let pid: number;
         try {
@@ -71,7 +92,7 @@ export function createRunScript(
         } catch (thrown) {
             const gone =
                 stopped.length > 0
-                    ? ` The old copy was already stopped, so ${path} isn't running on ${host} now.`
+                    ? ` The old copy was already stopped, so ${path} isn't running on ${host} now.${lastLines(stopped)}`
                     : '';
             throw new Error(
                 `${path} didn't start. ${(thrown as Error).message}${gone}`,
@@ -81,7 +102,7 @@ export function createRunScript(
         const result = {
             pid,
             stopped,
-            otherCopies: copies.filter((copy) => !stopped.includes(copy)),
+            otherCopies: replace ? [] : copies,
         };
         try {
             const { value } = await runner(STEP, statusOf(pid, wait, LINES));
@@ -93,6 +114,17 @@ export function createRunScript(
             return { ...result, watching: `It started, but: ${problem}` };
         }
     };
+}
+
+/** The old logs as part of an error, where they'd otherwise be lost. */
+function lastLines(stopped: Stopped[]): string {
+    return stopped
+        .filter(({ log }) => log.length > 0)
+        .map(
+            ({ pid, log }) =>
+                `\n\nThe end of its log (pid ${pid}):\n${log.join('\n')}`,
+        )
+        .join('');
 }
 
 /** Copy the files over, and find the copies that are running. */
