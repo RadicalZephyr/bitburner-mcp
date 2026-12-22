@@ -14,6 +14,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "futures-util",
+ "percent-encoding",
  "rmcp",
  "serde",
  "serde_json",

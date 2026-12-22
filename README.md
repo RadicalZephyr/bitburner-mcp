@@ -93,6 +93,11 @@ that order.
      replace one.
    - `player` also has `run_code`, which can do anything a script can.
 
+   If you keep your scripts in a folder on your computer, add `--scripts`
+   and its path. Writers and players then get `push_script`, which copies
+   a file from there into the game, so the model doesn't have to send its
+   text. It reads nothing outside that folder.
+
    Every tier has the guide, which is the game's own docs. It assumes a new
    player, and leaves out what comes later in the game. If you've been
    there, add `--late-game` for the rest of it.

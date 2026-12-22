@@ -49,7 +49,7 @@ pub struct DaemonOptions {
 }
 
 /// Who is connecting, going by the path.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Peer {
     Game,
     Client(Session),
@@ -196,7 +196,7 @@ fn admit(request: &Request) -> Result<Peer, StatusCode> {
             Ok(Peer::Game)
         }
         CLIENT_PATH if origin.is_none() => match request.uri().query() {
-            None => Ok(Peer::Client(Session::LEAST)),
+            None => Ok(Peer::Client(Session::default())),
             Some(query) => Session::from_query(query)
                 .map(Peer::Client)
                 .map_err(|_| StatusCode::BAD_REQUEST),

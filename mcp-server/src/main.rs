@@ -7,8 +7,8 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
-use bitburner_mcp::{DaemonOptions, GameScript, Session, Tier};
+use anyhow::{Context, Result, bail, ensure};
+use bitburner_mcp::{DaemonOptions, GameScript, Session};
 use tokio::net::TcpListener;
 
 /// The one port we use: the game and the shims both dial it. Override with
@@ -54,19 +54,30 @@ async fn run() -> Result<()> {
 
 /// What the shim's options allow.
 fn session(args: &[String]) -> Result<Session> {
-    let mut session = Session {
-        tier: Tier::Analyst,
-        late_game: false,
-    };
+    let mut session = Session::default();
     let mut args = args.iter().map(String::as_str);
     while let Some(arg) = args.next() {
         match arg {
             "--tier" => session.tier = args.next().context("--tier needs a tier")?.parse()?,
             "--late-game" => session.late_game = true,
-            _ => bail!("unknown option {arg}; expected --tier, --late-game, daemon or restart"),
+            "--scripts" => {
+                let folder = args.next().context("--scripts needs a folder")?;
+                session.scripts = Some(scripts_folder(folder)?);
+            }
+            _ => bail!(
+                "unknown option {arg}; expected --tier, --late-game, --scripts, daemon or restart"
+            ),
         }
     }
     Ok(session)
+}
+
+/// The folder's full path, because the daemon isn't where we are.
+fn scripts_folder(folder: &str) -> Result<PathBuf> {
+    let path = std::fs::canonicalize(folder)
+        .with_context(|| format!("finding the scripts folder {folder}"))?;
+    ensure!(path.is_dir(), "{folder} isn't a folder");
+    Ok(path)
 }
 
 async fn daemon(bind: &str) -> Result<()> {

@@ -3,9 +3,11 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use anyhow::{Context, Error, Result, bail, ensure};
+use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use rmcp::model::{JsonObject, Tool};
 use serde::Deserialize;
 use serde_json::Value;
@@ -13,10 +15,11 @@ use serde_json::Value;
 const TOOLS_JSON: &str = include_str!("../../tools.json");
 
 /// How much a client may do. Each tier has everything the ones before it do.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
 #[serde(rename_all = "snake_case")]
 pub enum Tier {
     /// Reads the game and never changes it.
+    #[default]
     Analyst,
     /// Writes files, but leaves running them to the person.
     Writer,
@@ -47,31 +50,40 @@ impl FromStr for Tier {
     }
 }
 
-/// What a session may use, which its shim says when it connects.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// What a session may use, which its shim says when it connects. The default is
+/// the least, for a shim that doesn't say.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Session {
     pub tier: Tier,
     /// Whether the player knows the whole game, so there's nothing to give away.
     pub late_game: bool,
+    /// The one folder on this computer that `push_script` may read.
+    pub scripts: Option<PathBuf>,
 }
 
 impl Session {
-    /// The least, for a shim that doesn't say.
-    pub(crate) const LEAST: Self = Self {
-        tier: Tier::Analyst,
-        late_game: false,
-    };
-
-    pub(crate) fn to_query(self) -> String {
-        format!("tier={}&late_game={}", self.tier, self.late_game)
+    pub(crate) fn to_query(&self) -> Result<String> {
+        let mut query = format!("tier={}&late_game={}", self.tier, self.late_game);
+        if let Some(scripts) = &self.scripts {
+            let scripts = scripts.to_str().context("the scripts folder isn't UTF-8")?;
+            query += &format!(
+                "&scripts={}",
+                utf8_percent_encode(scripts, NON_ALPHANUMERIC)
+            );
+        }
+        Ok(query)
     }
 
     pub(crate) fn from_query(query: &str) -> Result<Self> {
-        let mut session = Self::LEAST;
+        let mut session = Self::default();
         for pair in query.split('&') {
             match pair.split_once('=') {
                 Some(("tier", tier)) => session.tier = tier.parse()?,
                 Some(("late_game", late_game)) => session.late_game = late_game.parse()?,
+                Some(("scripts", scripts)) => {
+                    let scripts = percent_decode_str(scripts).decode_utf8()?;
+                    session.scripts = Some(PathBuf::from(&*scripts));
+                }
                 _ => bail!("unknown setting {pair}"),
             }
         }
@@ -88,12 +100,20 @@ pub(crate) enum RunsIn {
     Daemon,
 }
 
+/// What a session has to have before a tool exists for it.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Needs {
+    ScriptsFolder,
+}
+
 /// One entry in `tools.json`: an MCP tool definition and what we add to it.
 #[derive(Deserialize)]
 struct Definition {
     tier: Tier,
     #[serde(default)]
     runs_in: RunsIn,
+    needs: Option<Needs>,
     #[serde(flatten)]
     tool: Tool,
 }
@@ -159,17 +179,21 @@ enum PropertyType {
 }
 
 impl Catalog {
-    pub(crate) fn load(tier: Tier) -> Result<Self> {
-        Self::parse(TOOLS_JSON, tier).context("reading tools.json")
+    pub(crate) fn load(session: &Session) -> Result<Self> {
+        Self::parse(TOOLS_JSON, session).context("reading tools.json")
     }
 
-    fn parse(json: &str, tier: Tier) -> Result<Self> {
+    fn parse(json: &str, session: &Session) -> Result<Self> {
         let mut entries = Vec::new();
         for definition in serde_json::from_str::<Vec<Definition>>(json)? {
             let tool = definition.tool;
             let input = InputSchema::new(&tool.input_schema)
                 .with_context(|| format!("the inputSchema of {}", tool.name))?;
-            if definition.tier <= tier {
+            let usable = match definition.needs {
+                None => true,
+                Some(Needs::ScriptsFolder) => session.scripts.is_some(),
+            };
+            if definition.tier <= session.tier && usable {
                 entries.push(Entry {
                     tool,
                     runs_in: definition.runs_in,
@@ -253,7 +277,9 @@ mod tests {
             "additionalProperties": false
         }}]"#;
 
-        let err = Catalog::parse(json, Tier::Analyst).err().expect("an error");
+        let err = Catalog::parse(json, &Session::default())
+            .err()
+            .expect("an error");
 
         assert!(format!("{err:#}").contains("minimum"), "{err:#}");
     }

@@ -91,7 +91,7 @@ impl Client {
     pub fn spawn_as(addr: SocketAddr, tier: Tier) -> Self {
         let session = Session {
             tier,
-            late_game: false,
+            ..Session::default()
         };
         Self::spawn_with(addr, session, || Ok(()))
     }

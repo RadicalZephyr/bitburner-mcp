@@ -16,6 +16,7 @@ mod guide;
 mod mcp;
 mod protocol;
 mod script;
+mod scripts_folder;
 mod shim;
 
 pub use crate::catalog::{Session, Tier};

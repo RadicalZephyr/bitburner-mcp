@@ -16,6 +16,10 @@ fn catalog(tiers: &[&str]) -> Value {
     all.into_iter()
         .filter_map(|mut tool| {
             tool.as_object_mut()?.remove("runs_in");
+            // These sessions don't have a scripts folder.
+            if tool.get("needs").is_some() {
+                return None;
+            }
             let tier = tool.as_object_mut()?.remove("tier")?;
             tiers.contains(&tier.as_str()?).then_some(tool)
         })

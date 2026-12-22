@@ -3,8 +3,8 @@
 use anyhow::{Context, Result};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
-    Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
-    ServerNotification, SubscriptionFilter, ToolListChangedNotification,
+    Implementation, JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
+    ServerConfig, ServerNotification, SubscriptionFilter, ToolListChangedNotification,
 };
 use rmcp::service::{RequestContext, ServerInitializeError, SubscriptionContext};
 use rmcp::{RoleServer, ServerHandler, ServiceExt};
@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::catalog::{Catalog, RunsIn, Session};
 use crate::game::Game;
-use crate::guide;
+use crate::{guide, scripts_folder};
 
 /// Serve MCP over a byte stream until the client closes it, with
 /// what `session` allows, running tools in `game`. Messages are newline-delimited JSON-RPC.
@@ -23,9 +23,9 @@ where
     W: AsyncWrite + Send + Unpin + 'static,
 {
     let server = McpServer {
-        catalog: Catalog::load(session.tier)?,
+        catalog: Catalog::load(&session)?,
         game,
-        late_game: session.late_game,
+        session,
     };
     let running = match server.serve((reader, writer)).await {
         Ok(running) => running,
@@ -40,7 +40,31 @@ where
 struct McpServer {
     catalog: Catalog,
     game: Game,
-    late_game: bool,
+    session: Session,
+}
+
+impl McpServer {
+    /// Run one of the tools that don't happen in the game, or not only there.
+    async fn run_here(&self, tool: &str, args: &JsonObject) -> Result<Value, String> {
+        let path = |name| args.get(name).and_then(Value::as_str);
+        match (tool, &self.session.scripts) {
+            ("read_guide", _) => {
+                guide::read(path("page"), self.session.late_game).map(Value::String)
+            }
+            ("push_script", Some(folder)) => {
+                let path = path("path").unwrap_or_default();
+                let content = scripts_folder::read(folder, path)
+                    .await
+                    .map_err(|err| err.to_string())?;
+                // The game's own tool, so that its rules hold here too.
+                let mut args = args.clone();
+                args.insert("content".to_owned(), content.into());
+                let written = self.game.call("write_file", Value::Object(args)).await;
+                written.map_err(|err| err.to_string())
+            }
+            _ => Err(format!("The MCP server can't run {tool}.")),
+        }
+    }
 }
 
 impl ServerHandler for McpServer {
@@ -53,7 +77,7 @@ impl ServerHandler for McpServer {
             env!("CARGO_PKG_NAME"),
             env!("CARGO_PKG_VERSION"),
         ));
-        if self.late_game {
+        if self.session.late_game {
             config
         } else {
             config.with_instructions(guide::INSTRUCTIONS)
@@ -113,11 +137,7 @@ impl ServerHandler for McpServer {
                 let answer = self.game.call(&request.name, args).await;
                 answer.map_err(|err| err.to_string())
             }
-            // The guide is the only one so far.
-            RunsIn::Daemon => {
-                let page = args.get("page").and_then(Value::as_str);
-                guide::read(page, self.late_game).map(Value::String)
-            }
+            RunsIn::Daemon => self.run_here(&request.name, &args).await,
         };
         let result = match answer {
             // Text goes as it is. As JSON, a file would be full of escapes.

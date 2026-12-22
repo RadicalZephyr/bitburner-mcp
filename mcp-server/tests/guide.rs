@@ -44,7 +44,12 @@ const LATE: [&str; 27] = [
 
 async fn start(tier: Tier, late_game: bool) -> (Daemon, Client) {
     let daemon = Daemon::start(options()).await;
-    let session = Session { tier, late_game };
+    // With everything on, so that every tool there is gets checked.
+    let session = Session {
+        tier,
+        late_game,
+        scripts: Some(".".into()),
+    };
     let client = Client::spawn_with(daemon.addr, session, || Ok(()));
     (daemon, client)
 }

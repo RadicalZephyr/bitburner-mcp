@@ -55,7 +55,7 @@ return ${JSON.stringify(hosts)}.map((host) => {
             scripts: ns
                 .ps(host)
                 .filter(({ pid }) => pid !== ns.pid)
-                .map(({ filename, args, threads }) => ({ filename, args, threads })),
+                .map(({ pid, filename, args, threads }) => ({ pid, filename, args, threads })),
         };
     } catch (thrown) {
         if (thrown?.name === 'ScriptDeath') throw thrown;

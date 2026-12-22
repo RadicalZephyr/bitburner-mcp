@@ -61,7 +61,7 @@ where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    let path = format!("{CLIENT_PATH}?{}", session.to_query());
+    let path = format!("{CLIENT_PATH}?{}", session.to_query()?);
     let mut from_client = BufReader::new(reader).lines();
     let mut open = Open::new();
     let mut handshake = false;

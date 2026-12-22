@@ -47,11 +47,17 @@ test('shows running scripts on home, but not itself or its RAM', async () => {
 
     const [home] = (await look({ hosts: ['home'] })) as {
         usedRam: number;
-        scripts: { filename: string; args: unknown[]; threads: number }[];
+        scripts: {
+            pid: number;
+            filename: string;
+            args: unknown[];
+            threads: number;
+        }[];
     }[];
 
     assert.equal(home?.usedRam, 3.6);
     assert.equal(home?.scripts.length, 1);
+    assert.equal(home?.scripts[0]?.pid, 1);
     assert.equal(home?.scripts[0]?.filename, 'mcp/other.js');
     assert.equal(home?.scripts[0]?.args.length, 1);
     assert.equal(home?.scripts[0]?.threads, 1);
