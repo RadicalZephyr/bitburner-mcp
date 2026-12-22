@@ -145,6 +145,9 @@ The game updates itself to the script the MCP server was built with, so build
 also restarts the daemon. Don't add `--force` to that while someone else's
 session is waiting for something in the game: it cuts them off.
 
+New tools show up in open sessions after a deploy. A changed description may
+not: Claude Code keeps the one it loaded first, so try those in a new session.
+
 Never change the shape of `hello`, `outdated`, `update_failed` or `replaced` in
 `mcp-server/src/protocol.rs`. Any two versions use them to update each other,
 and a game that's already out there can't learn new ones.
