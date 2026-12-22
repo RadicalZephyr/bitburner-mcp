@@ -1,6 +1,7 @@
 //! The daemon: one process that every session shares. It holds the port, the
 //! game connection and all the MCP handling. Record 0003 has the why.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -39,6 +40,8 @@ pub(crate) type Socket = WebSocketStream<TcpStream>;
 pub struct DaemonOptions {
     /// What the game should be running.
     pub script: GameScript,
+    /// Where to keep what we have to remember.
+    pub folder: PathBuf,
     /// How long a call may take before we stop waiting for it.
     pub call_timeout: Duration,
     /// How long after starting to wait for the game before saying it isn't
@@ -64,6 +67,7 @@ pub(crate) const FORCE: &str = "force";
 struct Shared {
     game: Game,
     script: GameScript,
+    folder: PathBuf,
     clients: Arc<watch::Sender<usize>>,
     stop: Arc<Notify>,
 }
@@ -76,6 +80,7 @@ pub async fn daemon(listener: TcpListener, options: DaemonOptions) -> Result<()>
     let shared = Shared {
         game: Game::new(options.call_timeout, options.game_grace, port),
         script: options.script,
+        folder: options.folder,
         clients: Arc::new(clients),
         stop: Arc::new(Notify::new()),
     };
@@ -136,7 +141,7 @@ async fn connection(stream: TcpStream, shared: Shared) -> Result<()> {
         Peer::Client(session) => {
             let _connected = ClientCount::add(shared.clients);
             tracing::info!(?session, "client connected");
-            serve_client(socket, shared.game, session).await
+            serve_client(socket, shared.game, session, shared.folder).await
         }
         Peer::Stop => {
             shared.stop.notify_one();
@@ -231,7 +236,7 @@ fn admit(request: &Request, game: &Game) -> Result<Peer, StatusCode> {
 }
 
 /// Speak MCP with one shim, one JSON-RPC message per text frame.
-async fn serve_client(socket: Socket, game: Game, session: Session) -> Result<()> {
+async fn serve_client(socket: Socket, game: Game, session: Session, folder: PathBuf) -> Result<()> {
     let (ours, theirs) = duplex(64 * 1024);
     let (reader, writer) = split(theirs);
     let (from_mcp, mut to_mcp) = split(ours);
@@ -256,6 +261,6 @@ async fn serve_client(socket: Socket, game: Game, session: Session) -> Result<()
     tokio::select! {
         ended = incoming => ended,
         ended = outgoing => ended,
-        ended = mcp::serve(reader, writer, game, session) => ended,
+        ended = mcp::serve(reader, writer, game, session, folder) => ended,
     }
 }

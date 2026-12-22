@@ -6,6 +6,7 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use bitburner_mcp::{DaemonOptions, GameScript, Session, Tier};
@@ -34,10 +35,22 @@ pub const PATIENCE: Duration = Duration::from_secs(5);
 pub fn options() -> DaemonOptions {
     DaemonOptions {
         script: GameScript::new(SCRIPT).expect("a version"),
+        folder: new_folder(),
         call_timeout: PATIENCE,
         game_grace: Duration::ZERO,
         idle_exit: Duration::from_secs(60),
     }
+}
+
+/// A folder that no other test uses. It doesn't exist yet.
+pub fn new_folder() -> PathBuf {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let count = COUNT.fetch_add(1, Ordering::Relaxed);
+    let name = format!("daemon-{}-{count}", std::process::id());
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    // From an earlier process that had the same id.
+    let _ = std::fs::remove_dir_all(&folder);
+    folder
 }
 
 /// A daemon that goes away when it's dropped, like one that crashed.

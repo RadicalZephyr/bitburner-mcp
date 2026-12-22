@@ -104,6 +104,11 @@ that order.
    always wins, so an edit made in the game's own editor gets lost, and
    nothing is ever deleted from the game.
 
+   The first time, the model asks how much you've programmed, and whether
+   you want to learn to write scripts or have them written for you. The
+   answers are kept on your computer, for every session. Tell it when they
+   change.
+
    Every tier has the guide, which is the game's own docs, and a reference
    for the `ns` functions. They assume a new player, and leave out what
    comes later in the game. If you've been there, add `--late-game` for the

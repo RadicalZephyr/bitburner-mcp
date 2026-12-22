@@ -2,6 +2,35 @@
   {
     "tier": "analyst",
     "runs_in": "daemon",
+    "name": "play_style",
+    "description": "How the person playing Bitburner wants to be helped. Before you help someone with their game, call this without arguments: it returns how to help them, or what to ask if that isn't known yet. Call it with their answers to save them. It remembers them for every conversation on this computer. Only save what they told you.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "programming": {
+          "type": "string",
+          "enum": ["never", "a little", "comfortable"],
+          "description": "How much they've programmed before"
+        },
+        "scripts": {
+          "type": "string",
+          "enum": ["teach me", "write them for me"],
+          "description": "Whether they want to learn to write scripts, or have you write them"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "How you want to play",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
+    "runs_in": "daemon",
     "name": "read_guide",
     "description": "Read the guide to Bitburner: how the game works, how to get started and what to aim for. Without `page` it lists the pages. This works while the game is closed.",
     "inputSchema": {

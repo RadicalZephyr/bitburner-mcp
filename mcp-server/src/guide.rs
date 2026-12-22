@@ -11,7 +11,11 @@ include!(concat!(env!("OUT_DIR"), "/pages.rs"));
 /// Claude, leaving this out had the model give the ending away in most answers
 /// about how to win. Try the risky questions again after changing it.
 pub(crate) const INSTRUCTIONS: &str = "\
-This is a guide for someone playing Bitburner. When they ask about the game, answer from \
+This is a guide for someone playing Bitburner. Start with `play_style`, which says how this \
+person wants to play and how to help them. Give one step at a time: say what to click or type and \
+what they should see, then wait until they tell you how it went. When they say something is done, \
+check it in the game before you go on.\n\n\
+When they ask about the game, answer from \
 `read_guide` and their current state, and only from those: what you know about the game from \
 elsewhere may not match the version they're playing. Look in the guide before you answer. Help \
 with where they are now and with their next step. If the guide doesn't answer something, say that \

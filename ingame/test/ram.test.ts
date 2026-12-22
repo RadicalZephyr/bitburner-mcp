@@ -134,3 +134,22 @@ test('watching costs what we say it does', () => {
         'isRunning', // 0.1
     ]);
 });
+
+// A new player's home has 8GB, and mcp.js can hold 3.9GB of it.
+test('the first script in the guide fits next to mcp.js', () => {
+    const page = read('../guide/early/about/first_script.md');
+    const script = /```js\n([^]*?)```/.exec(page)?.[1] ?? '';
+    const definitions = read('NetscriptDefinitions.d.ts');
+    const costs = new Map<string, number>();
+    visit(definitions, (node) => {
+        if (!ts.isMethodSignature(node)) return;
+        const cost = /RAM cost: *([\d.]+)/.exec(node.getFullText())?.[1];
+        const name = node.name.getText();
+        costs.set(name, Math.max(costs.get(name) ?? 0, Number(cost ?? 0)));
+    });
+
+    const names = [...charged(script)];
+    assert.deepEqual(names, ['nuke', 'hack']);
+    const total = names.reduce((sum, name) => sum + costs.get(name)!, 1.6);
+    assert.ok(total <= 8 - 3.9, `${total}GB`);
+});

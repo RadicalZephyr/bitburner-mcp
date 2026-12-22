@@ -1,5 +1,7 @@
 //! The MCP side: what the client can see and call.
 
+use std::path::PathBuf;
+
 use anyhow::{Context, Result};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
@@ -14,11 +16,17 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use crate::catalog::{Catalog, RunsIn, Session, Tier};
 use crate::game::{CallError, Game};
 use crate::sync::{self, Sync};
-use crate::{api, guide, scripts_folder};
+use crate::{api, guide, play_style, scripts_folder};
 
 /// Serve MCP over a byte stream until the client closes it, with
 /// what `session` allows, running tools in `game`. Messages are newline-delimited JSON-RPC.
-pub(crate) async fn serve<R, W>(reader: R, writer: W, game: Game, session: Session) -> Result<()>
+pub(crate) async fn serve<R, W>(
+    reader: R,
+    writer: W,
+    game: Game,
+    session: Session,
+    data_folder: PathBuf,
+) -> Result<()>
 where
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
@@ -32,6 +40,7 @@ where
         game,
         sync,
         session,
+        data_folder,
     };
     let running = match server.serve((reader, writer)).await {
         Ok(running) => running,
@@ -48,6 +57,8 @@ struct McpServer {
     game: Game,
     sync: Option<Sync>,
     session: Session,
+    /// Where to keep what we have to remember.
+    data_folder: PathBuf,
 }
 
 impl McpServer {
@@ -59,6 +70,11 @@ impl McpServer {
                 guide::read(path("page"), self.session.late_game).map(Value::String)
             }
             ("read_api", _) => api::read(path("name"), self.session.late_game).map(Value::String),
+            ("play_style", _) => {
+                let args = Value::Object(args.clone());
+                let advice = play_style::play_style(&self.data_folder, &args).await;
+                advice.map(Value::String).map_err(|err| err.to_string())
+            }
             ("push_script", Some(folder)) => {
                 let path = path("path").unwrap_or_default();
                 let content = scripts_folder::read(folder, path)

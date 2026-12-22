@@ -1,7 +1,6 @@
 # How long the game is, how to win, and what to aim for
 
-Bitburner doesn't say how long it is or how it ends, and this guide doesn't either.
-You find out by playing.
+You find out how long the game is and how it ends by playing.
 
 There's no clock and nothing to miss.
 Your scripts keep working while you do something else, so play as much or as little as you like.

@@ -177,6 +177,17 @@ async fn nothing_a_new_player_gets_looks_ahead() {
         let index = client.call("read_api", json!({})).await;
         received.push(("api".to_owned(), index.to_string()));
 
+        // What to ask first, and then the advice for each pair of answers.
+        let questions = client.call("play_style", json!({})).await;
+        received.push(("questions".to_owned(), questions.to_string()));
+        for programming in ["never", "a little", "comfortable"] {
+            for scripts in ["teach me", "write them for me"] {
+                let answers = json!({"programming": programming, "scripts": scripts});
+                let advice = client.call("play_style", answers.clone()).await;
+                received.push((answers.to_string(), advice.to_string()));
+            }
+        }
+
         for (what, text) in received {
             // The CIA is just a place to work.
             let text = text

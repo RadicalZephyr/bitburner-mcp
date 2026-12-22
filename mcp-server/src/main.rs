@@ -104,6 +104,7 @@ async fn daemon(bind: &str) -> Result<()> {
     tracing::info!(pid = std::process::id(), %bind, "daemon started");
     let options = DaemonOptions {
         script: GameScript::built_in()?,
+        folder: bitburner_mcp::default_folder().context("finding a folder for our data")?,
         call_timeout: Duration::from_secs(30),
         // `mcp.js` tries to reconnect every 5 seconds.
         game_grace: Duration::from_secs(6),

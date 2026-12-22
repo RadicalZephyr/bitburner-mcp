@@ -211,6 +211,7 @@ fn each_tier_has_the_tools_it_promises() {
     assert_eq!(
         names("analyst"),
         [
+            "play_style",
             "read_guide",
             "read_api",
             "player",

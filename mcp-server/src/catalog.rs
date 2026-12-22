@@ -163,6 +163,8 @@ enum ObjectType {
 #[serde(deny_unknown_fields)]
 struct Property {
     r#type: PropertyType,
+    /// What it has to be one of, if it's a string and not just any.
+    r#enum: Option<Vec<String>>,
     /// What's in the list, if it's an array.
     items: Option<Items>,
     #[serde(rename = "description")]
@@ -278,7 +280,15 @@ impl Entry {
                 bail!("There is no argument called `{name}`.");
             };
             let (fits, expected) = match property.r#type {
-                PropertyType::String => (value.is_string(), "a string".to_owned()),
+                PropertyType::String => match &property.r#enum {
+                    None => (value.is_string(), "a string".to_owned()),
+                    Some(options) => (
+                        value
+                            .as_str()
+                            .is_some_and(|value| options.iter().any(|option| option == value)),
+                        format!("one of these: {}", options.join(", ")),
+                    ),
+                },
                 PropertyType::Number => (value.is_number(), "a number".to_owned()),
                 PropertyType::Boolean => (value.is_boolean(), "a boolean".to_owned()),
                 PropertyType::Array => {
@@ -307,6 +317,10 @@ impl InputSchema {
             ensure!(
                 property.items.is_some() == (property.r#type == PropertyType::Array),
                 "{name} needs items if it's an array, and only then"
+            );
+            ensure!(
+                property.r#enum.is_none() || property.r#type == PropertyType::String,
+                "{name} can only have an enum if it's a string"
             );
         }
         for name in &schema.required {
