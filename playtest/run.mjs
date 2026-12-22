@@ -106,6 +106,9 @@ async function play(asked, port, results) {
         let said = await player.say('(Look at the game, and then write your first message to the helper.)');
         log('Player', said);
         let rounds = 1;
+        let falseAlarms = 0;
+        // This uses our own tools, which can fail like they do for the analyst.
+        const solved = () => scenario.solved(game).catch((error) => `couldn't tell: ${error}`);
         for (; !/DONE|GIVING UP/.test(said) && !over(); rounds++) {
             if (scenario.minutes === undefined && rounds > MAX_ROUNDS) break;
             const answer = await analyst.say(said.replace(WAIT, '').trim());
@@ -115,17 +118,22 @@ async function play(asked, port, results) {
             await pause(minutes * 60_000);
             const passed = minutes > 0 ? `(${minutes} minutes have passed since you wrote.)\n\n` : '';
             said = await player.say(passed + answer);
+            // A beginner can think that it works when it doesn't. Not everything
+            // has a solution to check, and then they decide.
+            if (/DONE/.test(said) && (await solved()) === false) {
+                said = said.replace('DONE', '').trim();
+                falseAlarms++;
+            }
             log('Player', said);
         }
-        // This uses our own tools, which can fail like they do for the analyst.
-        const solved = await scenario.solved(game).catch((error) => `couldn't tell: ${error}`);
         await page.screenshot({ path: join(folder, 'end.png') });
         log('Interview', await analyst.say(INTERVIEW));
         cost = player.cost + analyst.cost;
         const summary = {
             name,
             truth: scenario.truth,
-            solved,
+            solved: await solved(),
+            falseAlarms,
             ended: /DONE/.test(said) ? 'done' : /GIVING UP/.test(said) ? 'gave up' : 'cut off',
             rounds,
             minutes: Number(((Date.now() - began) / 60_000).toFixed(1)),

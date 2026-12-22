@@ -158,7 +158,7 @@ test('shows the editor with its cursor, and what covers it', () => {
         ...NOTHING,
         page: 'Script Editor',
         windows: [
-            { title: 'steal.js', covers: true },
+            { title: 'steal.js', covers: true, lines: ['hacked it'] },
             { title: 'other.js', covers: false },
         ],
         editor: {
@@ -177,7 +177,10 @@ test('shows the editor with its cursor, and what covers it', () => {
         [
             'Page: Script Editor',
             'Log window open: steal.js, which covers part of where they type and catches the clicks there',
-            'Log window open: other.js',
+            'Log window open: other.js, minimized, so its text is hidden',
+            '',
+            'The log of steal.js says:',
+            'hacked it',
             '',
             'home:/steal.js, has changes that are not saved, cursor on line 10',
             ' 9  while (true) {',
@@ -226,6 +229,40 @@ test('says whether typing goes to the terminal', () => {
     );
     assert.match(see({ value: 'ls' }, false) ?? '', /"ls", not .* not in it/);
     assert.match(see({ value: '', disabled: true }, false) ?? '', /no typing/);
+});
+
+test('reads a log window, and says when it is minimized', () => {
+    const see = (text: string, inside: Record<string, unknown[]> = {}) => {
+        const log = element(text, {
+            '[title="Close window"]': [{}],
+            ...inside,
+        });
+        const screen = createScreen(() => page([withMenu('Sector-12'), log]));
+        return screen({});
+    };
+
+    assert.equal(
+        see('steal.js \n\nhack: one\nhack: two'),
+        'Page: City\nLog window open: steal.js\n\nThe log of steal.js says:\nhack: one\nhack: two\n\nSector-12',
+    );
+    assert.equal(
+        see('steal.js', { '[title="Expand"]': [{}] }),
+        'Page: City\nLog window open: steal.js, minimized, so its text is hidden\n\nSector-12',
+    );
+    assert.match(String(see('steal.js')), /The log of steal.js is empty/);
+});
+
+test('only shows the end of a long log', () => {
+    const lines = Array.from({ length: 20 }, (_, i) => `try ${i}`);
+    lines.push('x'.repeat(500));
+
+    const text = describe({
+        ...NOTHING,
+        windows: [{ title: 'steal.js', covers: false, lines }],
+    });
+
+    assert.match(text, /says: \(6 lines above this\)\ntry 6\n/);
+    assert.ok(text.length < 500);
 });
 
 test('says when a page is cut off', () => {

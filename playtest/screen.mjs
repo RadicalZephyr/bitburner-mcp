@@ -39,8 +39,10 @@ try {
     await terminal('tail steal.js');
     await terminal('nano steal.js');
     await page.locator('.monaco-editor').first().waitFor();
-    await check('Editor under a log window', /^Page: Script Editor$/m, /^Log window open: steal\.js.*covers/m, /^home:\/steal\.js, saved/m);
+    await check('Editor under a log window', /^Page: Script Editor$/m, /^Log window open: steal\.js.*covers/m, /^The log of steal\.js says:\n.*hack: Executing on 'n00dles'/m, /^home:\/steal\.js, saved/m);
 
+    await page.getByTitle('Minimize').click();
+    await check('A minimized log window', /^Log window open: steal\.js, minimized/m);
     await page.getByTitle('Close window').click();
     await page.locator('.monaco-editor').first().click();
     await page.keyboard.press('Control+End');

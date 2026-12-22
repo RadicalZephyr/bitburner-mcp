@@ -2,6 +2,9 @@ import type { Tool } from '../connection.ts';
 
 /** How much of the terminal to return. */
 const TERMINAL_LINES = 40;
+/** How much of a log window to return, and how much of a line in it. */
+const LOG_LINES = 15;
+const LOG_WIDTH = 200;
 /** How much of a page that we don't treat specially. */
 const MAX_TEXT = 4_000;
 
@@ -19,12 +22,19 @@ export interface Seen {
     doing?: string | undefined;
     /** Boxes over everything else. */
     dialogs: { text: string; buttons: string[] }[];
-    /** Log windows, and whether they're over what the player types in. */
-    windows: { title: string; covers: boolean }[];
+    windows: LogWindow[];
     terminal?: Terminal | undefined;
     editor?: Editor | undefined;
     /** The text of any other page. */
     text?: string | undefined;
+}
+
+export interface LogWindow {
+    title: string;
+    /** Whether it's over what the player types in. */
+    covers: boolean;
+    /** What it says, or nothing when it's minimized. */
+    lines?: string[] | undefined;
 }
 
 export interface Terminal {
@@ -98,10 +108,7 @@ export function look(page: Document): Seen {
                     .filter((name) => name !== ''),
             }))
             .filter(({ text }) => text !== ''),
-        windows: windows.map((part) => ({
-            title: tidy(textOf(part)).split('\n')[0] ?? '',
-            covers: typing !== null && overlap(part, typing),
-        })),
+        windows: windows.map((part) => readLog(part, typing)),
     };
     const terminal = page.getElementById('terminal');
     const text = tidy(content.map(textOf).join('\n'));
@@ -115,6 +122,17 @@ export function look(page: Document): Seen {
         if (!menu && text.includes(UNFOCUS)) seen.page = FOCUSED;
     }
     return seen;
+}
+
+function readLog(part: Element, typing: Element | null): LogWindow {
+    // The title bar comes first, and its buttons have no text.
+    const [title = '', ...lines] = tidy(textOf(part)).split('\n');
+    const minimized = part.querySelector('[title="Expand"]') !== null;
+    return {
+        title,
+        covers: typing !== null && overlap(part, typing),
+        lines: minimized ? undefined : lines,
+    };
 }
 
 function readInput(
@@ -242,13 +260,17 @@ export function describe(seen: Seen): string {
     const about = [`Page: ${seen.page || 'unknown'}`];
     if (seen.stats) about.push(`In the corner: ${seen.stats}`);
     if (seen.doing) about.push(`In the background: ${seen.doing}`);
-    for (const { title, covers } of seen.windows) {
+    for (const { title, covers, lines } of seen.windows) {
+        const small = lines ? '' : ', minimized, so its text is hidden';
         const where = covers
             ? ', which covers part of where they type and catches the clicks there'
             : '';
-        about.push(`Log window open: ${title}${where}`);
+        about.push(`Log window open: ${title}${small}${where}`);
     }
     parts.push(about.join('\n'));
+    for (const { title, lines } of seen.windows) {
+        if (lines) parts.push(describeLog(title, lines));
+    }
 
     if (seen.editor) parts.push(describeEditor(seen.editor));
     if (seen.terminal) {
@@ -267,6 +289,14 @@ export function describe(seen: Seen): string {
         );
     }
     return parts.join('\n\n');
+}
+
+function describeLog(title: string, lines: string[]): string {
+    if (lines.length === 0) return `The log of ${title} is empty.`;
+    const left = lines.length - LOG_LINES;
+    const above = left > 0 ? ` (${left} lines above this)` : '';
+    const end = lines.slice(-LOG_LINES).map((line) => line.slice(0, LOG_WIDTH));
+    return `The log of ${title} says:${above}\n${end.join('\n')}`;
 }
 
 function describeEditor({ file, saved, lines, cursor }: Editor): string {

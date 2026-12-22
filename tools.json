@@ -88,7 +88,7 @@
   {
     "tier": "analyst",
     "name": "screen",
-    "description": "See what the player sees in the game right now, as text: the page that's open, what they're doing in the background, any box over the game, the end of the terminal, or the script in the editor with its cursor and whether it's saved. Use this instead of asking what's on their screen, and when what you told them doesn't seem to work. It only sees the page that's open. To help with upgrades for the home computer, ask them to open Alpha Enterprises in the City, and for augmentations, a faction's list or the Augmentations page, if those are in their menu. Then read the prices here.",
+    "description": "See what the player sees in the game right now, as text: the page that's open, what they're doing in the background, any box over the game, the end of the terminal, the script in the editor with its cursor and whether it's saved, and what open log windows say. Use this instead of asking what's on their screen, and when what you told them doesn't seem to work. It only sees the page that's open. To help with upgrades for the home computer, ask them to open Alpha Enterprises in the City, and for augmentations, a faction's list or the Augmentations page, if those are in their menu. Then read the prices here.",
     "inputSchema": {
       "type": "object",
       "properties": {},
