@@ -111,7 +111,8 @@ that order.
    nothing is ever deleted from the game.
 
    The first time, the model asks how much you've programmed, and whether
-   you want to learn to write scripts or have them written for you. The
+   you want to learn to write scripts, write them together, or have them
+   written for you. The
    answers are kept on your computer, for every session. Tell it when they
    change.
 

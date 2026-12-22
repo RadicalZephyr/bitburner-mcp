@@ -14,8 +14,8 @@
         },
         "scripts": {
           "type": "string",
-          "enum": ["teach me", "write them for me"],
-          "description": "Whether they want to learn to write scripts, or have you write them"
+          "enum": ["teach me", "write them with me", "write them for me"],
+          "description": "Whether they want to learn to write scripts, write them together with you, or have you write them. If they want to learn and also want help writing, that's together."
         }
       },
       "additionalProperties": false

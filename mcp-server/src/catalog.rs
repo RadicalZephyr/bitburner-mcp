@@ -13,6 +13,8 @@ use rmcp::model::{JsonObject, Tool};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::permission;
+
 const TOOLS_JSON: &str = include_str!("../../tools.json");
 
 /// How much a client may do. Each tier has everything the ones before it do.
@@ -250,7 +252,12 @@ impl Catalog {
         let highest = session.may_ask.unwrap_or_default().max(session.tier);
         let mut entries = Vec::new();
         for definition in serde_json::from_str::<Vec<Definition>>(json)? {
-            let tool = definition.tool;
+            let mut tool = definition.tool;
+            if definition.tier > session.tier
+                && let Some(description) = &mut tool.description
+            {
+                description.to_mut().push_str(permission::NOTICE);
+            }
             let input = InputSchema::new(&tool.input_schema)
                 .with_context(|| format!("the inputSchema of {}", tool.name))?;
             let usable = match definition.needs {

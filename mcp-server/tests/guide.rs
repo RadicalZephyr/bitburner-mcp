@@ -181,7 +181,7 @@ async fn nothing_a_new_player_gets_looks_ahead() {
         let questions = client.call("play_style", json!({})).await;
         received.push(("questions".to_owned(), questions.to_string()));
         for programming in ["never", "a little", "comfortable"] {
-            for scripts in ["teach me", "write them for me"] {
+            for scripts in ["teach me", "write them with me", "write them for me"] {
                 let answers = json!({"programming": programming, "scripts": scripts});
                 let advice = client.call("play_style", answers.clone()).await;
                 received.push((answers.to_string(), advice.to_string()));

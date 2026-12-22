@@ -2,16 +2,18 @@
 //! session's tier. The answer comes from a dialog that a model can't click, and
 //! the game keeps it with the save.
 
-use std::time::Duration;
-
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::catalog::Tier;
 use crate::game::Game;
 
-/// On top of what a call gets. The game gives the player 50 seconds.
-const EXTRA_TIME: Duration = Duration::from_secs(30);
+/// For the description of a tool that may need permission. The dialog is in the
+/// game, and the player is looking at the chat.
+pub(crate) const NOTICE: &str = " Unless the player has allowed this before, the game shows them a \
+                                 question and this waits for their answer. So before you call it, \
+                                 tell them that a question will appear in the game, and to click \
+                                 Yes there if they want this.";
 
 /// What the game says about the question. `ingame/src/tools/ask_permission.ts`
 /// has the same.
@@ -28,7 +30,7 @@ enum Outcome {
 pub(crate) async fn ask(game: &Game, tier: Tier, client: Option<&str>) -> Result<(), String> {
     let args = json!({"tier": tier.to_string(), "app": app_name(client)});
     let answer = game
-        .call_with_extra_time("ask_permission", args, EXTRA_TIME)
+        .call("ask_permission", args)
         .await
         .map_err(|err| err.to_string())?;
     let outcome = serde_json::from_value(answer)
@@ -42,10 +44,10 @@ pub(crate) async fn ask(game: &Game, tier: Tier, client: Option<&str>) -> Result
                 .to_owned(),
         ),
         Outcome::Waiting => Err(
-            "Nothing happened yet. The game is asking the player whether to \
-                                 allow this, and they haven't answered. Tell them to look at the \
-                                 game and choose Yes or No, and wait until they say they have. \
-                                 Then call this again."
+            "Nothing happened yet. The game is showing the player a question, \
+                                 whether to allow this, and they haven't answered. They may not \
+                                 have noticed. Tell them to look at the game and click Yes or No, \
+                                 and wait until they say they have. Then call this again."
                 .to_owned(),
         ),
     }

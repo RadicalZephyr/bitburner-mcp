@@ -37,6 +37,8 @@ enum Programming {
 enum Scripts {
     #[serde(rename = "teach me")]
     TeachMe,
+    #[serde(rename = "write them with me")]
+    Together,
     #[serde(rename = "write them for me")]
     WriteThem,
 }
@@ -97,6 +99,21 @@ fn advice(style: PlayStyle) -> String {
              explain each line in plain words. Let them change something small and see what \
              happens before you add more. Introduce one new idea at a time."
         }
+        (Programming::Never, Scripts::Together) => {
+            "They've never programmed, and want to learn while you write the scripts. Write each \
+             script yourself, a few lines at first, and explain the idea behind it in plain words, \
+             not every line. Then suggest one small change they can make themselves, and what they \
+             should see when it works."
+        }
+        (Programming::ALittle, Scripts::Together) => {
+            "They've programmed a little, and want to write scripts together with you. Write the \
+             parts that are new to them and explain those, and leave a part they can manage for \
+             them to fill in."
+        }
+        (Programming::Comfortable, Scripts::Together) => {
+            "They're comfortable with programming, and want to write scripts together with you. Agree \
+             on the approach first, then draft the script and go over it with them."
+        }
         (Programming::ALittle, Scripts::WriteThem) => {
             "They've programmed a little, and want scripts written for them so they can play. Keep \
              scripts short and readable, and say in a few sentences how each one works."
@@ -121,8 +138,9 @@ fn advice(style: PlayStyle) -> String {
         text += "\n\nIf they have no script yet, `about/first_script` in `read_guide` has the \
                  clicks and keys for the first one.";
     }
-    text += "\n\nCheck that a script fits in the free RAM before you give it to them. They start \
-             scripts themselves, by typing `run` in the game's terminal, unless they ask you to.\
+    text += "\n\nCheck that a script fits in the free RAM before you give it to them. If you have \
+             `write_file`, offer to save scripts in the game for them, so they don't have to paste. \
+             They start scripts themselves, by typing `run` in the game's terminal, unless they ask you to.\
              \n\nIf this stops fitting them, or they want something else, call `play_style` with \
              the new answer.";
     text
@@ -138,8 +156,8 @@ fn questions(style: PlayStyle) -> String {
                  it?";
     }
     if style.scripts.is_none() {
-        text += "\n- Do they want to learn to write the scripts, or have you write them so they \
-                 can play?";
+        text += "\n- Do they want to learn to write the scripts, write them together with you, or \
+                 have you write them so they can play?";
     }
     text += "\n\nIf they asked something, answer it briefly first. Then call `play_style` with what \
          they said, and it tells you how to help them.";

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use common::{Client, Daemon, error_text, new_folder, options, result_text};
 
 const PROGRAMMING: [&str; 3] = ["never", "a little", "comfortable"];
-const SCRIPTS: [&str; 2] = ["teach me", "write them for me"];
+const SCRIPTS: [&str; 3] = ["teach me", "write them with me", "write them for me"];
 
 /// What it returns when there's something left to ask.
 const ASKS: &str = "find out how they want to play";
@@ -79,7 +79,7 @@ async fn every_combination_has_its_own_advice() {
         }
     }
 
-    assert_eq!(advice.len(), 6);
+    assert_eq!(advice.len(), 9);
     assert!(advice.iter().all(|text| !text.contains(ASKS)));
 }
 

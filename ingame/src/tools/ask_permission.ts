@@ -7,8 +7,11 @@ import { within } from '../within.ts';
 /** Belongs to the save, like the scripts it's about. Deleting it takes the answer back. */
 const FILE = `${OURS}permission.json`;
 
-/** Less than the minute that some clients give a call. */
-const ANSWER_MS = 50_000;
+/**
+ * Short, because the player is looking at the chat, where it seems that nothing
+ * happens. After this, the model tells them to look at the game.
+ */
+const ANSWER_MS = 20_000;
 
 /** What can be allowed. Each includes the ones before it. */
 const TIERS = ['writer', 'player'];

@@ -127,3 +127,25 @@ async fn what_it_may_not_ask_for_stays_hidden() {
         assert_eq!(response["error"]["code"], -32602, "{response}");
     }
 }
+
+/// The player is looking at the chat, so someone has to tell them.
+#[tokio::test]
+async fn the_model_knows_which_tools_make_the_game_ask() {
+    let session = Session {
+        tier: Tier::Writer,
+        ..may_ask(Tier::Player)
+    };
+    let (_daemon, mut client, _game) = start(session).await;
+
+    let list = client.request("tools/list", json!({"_meta": meta()})).await;
+
+    for tool in list["result"]["tools"].as_array().expect("tools") {
+        let description = tool["description"].as_str().expect("a description");
+        let asks = ["run_script", "run_code"].contains(&tool["name"].as_str().expect("a name"));
+        assert_eq!(
+            description.contains("a question will appear in the game"),
+            asks,
+            "{description}"
+        );
+    }
+}
