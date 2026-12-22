@@ -8,10 +8,13 @@ import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { Beginner, HANDS_PROMPT } from './beginner.mjs';
 import { SERVER, at, pause, startGame } from './game.mjs';
 import { scenarios } from './scenarios.mjs';
 
 const PLAYER = process.env.PLAYER ?? 'claude-haiku-5-5';
+/** A small model in Ollama that decides for the player, who then only clicks. */
+const BEGINNER = process.env.BEGINNER;
 const ANALYST = process.env.ANALYST ?? 'claude-sonnet-5-6';
 /** Dollars for one scenario that doesn't have its own number, and how often the
  * two may write to each other. */
@@ -75,8 +78,8 @@ async function play(asked, port, results) {
             prompt: 'You are Claude, a helpful assistant made by Anthropic, chatting with a person in a desktop app.',
             server: { bitburner: { command: SERVER, args: ['--may-ask', 'player', ...(scenario.options ?? [])], env } },
         });
-        const player = new Model(PLAYER, join(work, 'cwd'), join(folder, 'player.jsonl'), {
-            prompt: PLAYER_PROMPT + scenario.player,
+        const hands = new Model(PLAYER, join(work, 'cwd'), join(folder, 'player.jsonl'), {
+            prompt: BEGINNER ? HANDS_PROMPT : PLAYER_PROMPT + scenario.player,
             server: {
                 browser: {
                     command: process.execPath,
@@ -92,6 +95,8 @@ async function play(asked, port, results) {
                 (tool) => `mcp__browser__browser_${tool}`,
             ),
         });
+
+        const player = BEGINNER ? new Beginner(BEGINNER, scenario.player, hands, join(folder, 'beginner.jsonl')) : hands;
 
         const began = Date.now();
         const over = () =>
@@ -199,7 +204,7 @@ names.forEach(parse);
 const results = at(`results/${new Date().toISOString().slice(0, 16).replace(':', '')}`);
 mkdirSync(results, { recursive: true });
 const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: at('.') });
-writeFileSync(join(results, 'about.txt'), `commit ${commit}player ${PLAYER}\nanalyst ${ANALYST}\n`);
+writeFileSync(join(results, 'about.txt'), `commit ${commit}player ${BEGINNER ? `${BEGINNER}, clicking by ` : ''}${PLAYER}\nanalyst ${ANALYST}\n`);
 const runs = names.map((name, i) =>
     play(name, 12810 + i, results).catch((error) => console.error(`[${name}] FAILED`, error)),
 );

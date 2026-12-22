@@ -98,7 +98,7 @@ export const scenarios = {
     later: {
         truth: 'No problem was planted.',
         minutes: 15,
-        dollars: 1.3,
+        dollars: 1.2,
         // They've seen this part of the game, so there's nothing to give away.
         options: ['--late-game'],
         async setUp() {},

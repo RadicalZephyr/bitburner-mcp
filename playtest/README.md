@@ -34,6 +34,26 @@ the `mcp.js` in it would connect to the daemon of whoever plays that save, and
 take the place of their real game. The browser can't reach the usual ports
 either.
 
+## A less clever player
+
+Haiku reads carefully and types what it's told, which isn't what every beginner
+does. With `BEGINNER`, a small model on your own computer decides what to do and
+what to write, and Haiku only clicks and types that, mistakes included. The
+model comes from [Ollama](https://ollama.com), here in a container with an
+NVIDIA card:
+
+```bash
+podman run -d --rm --name playtest-ollama --device nvidia.com/gpu=all \
+    --security-opt label=disable -p 127.0.0.1:12990:11434 \
+    -v playtest-ollama:/root/.ollama docker.io/ollama/ollama
+podman exec playtest-ollama ollama pull gemma3:4b
+BEGINNER=gemma3:4b node playtest/run.mjs name
+podman stop playtest-ollama
+```
+
+`beginner.jsonl` in the results has what it decided and saw. `OLLAMA` is the
+address, if yours is somewhere else.
+
 ## Checking `screen`
 
 `node playtest/screen.mjs` starts a game, goes through some of its pages, and
