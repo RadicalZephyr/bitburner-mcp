@@ -24,7 +24,13 @@ async function until(mcp, tool, expected, seconds = 12) {
 }
 
 const checks = {
-    async 'stopped by hand'({ terminal, mcp, url }) {
+    async 'stopped by hand'({ terminal, mcp, url, newPlayer }) {
+        // A new game: it's neither the late game, nor does it cost more to know.
+        const servers = await mcp('servers', { hosts: ['home'] });
+        const [, used] = servers.match(/"usedByMcp":([\d.]+)/) ?? assert.fail(servers);
+        console.log(`mcp.js uses ${used}GB in a new game, after \`servers\``);
+        assert.ok(used < 3.1, 'It paid for `ns.run`');
+        assert.equal(await (await newPlayer()).isLate(), false);
         await terminal(`kill mcp/mcp.js ${url}`);
         await pause(4000);
         await until(mcp, 'screen', GONE);
@@ -81,7 +87,8 @@ if (beforeInstall) {
     };
 }
 if (beforeEnd) {
-    checks['the end of a BitNode'] = async ({ page, terminal, mcp, restart }) => {
+    checks['the end of a BitNode'] = async ({ page, terminal, mcp, restart, newPlayer }) => {
+        const session = await newPlayer();
         // As if they had said yes to the question. It's read at the start.
         const allow = "ns.write('mcp/restart.json', '{\"allowed\": true}', 'w');";
         await mcp('run_code', { code: allow });
@@ -92,12 +99,20 @@ if (beforeEnd) {
         for (let host = 'w0r1d_d43m0n'; host !== 'home'; host = from.get(host)) path.unshift(host);
         for (const host of path) await terminal(`connect ${host}`);
         await terminal('backdoor');
+        assert.equal(await session.isLate(), false);
         await until(mcp, 'screen', /^Page: unknown\n\n.*(ERROR|\|)/s, 25);
         assert.match(await mcp('player', {}), BRIDGE);
         const portal = page.locator('[aria-label^="BitNode-4"]').first();
+        await portal.waitFor({ timeout: 30_000 });
+        // The bridge looks every five seconds. `mcp.js` isn't back yet.
+        await pause(6000);
+        assert.match(await mcp('player', {}), BRIDGE);
+        assert.equal(await session.isLate(), true);
         await portal.click({ timeout: 30_000 });
         await page.getByText(/^Enter BN4/).click({ timeout: 10_000 });
         await until(mcp, 'player', /^\{/, 30);
+        await pause(1500);
+        assert.equal(await session.isLate(), true);
     };
 }
 

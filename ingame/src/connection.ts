@@ -41,6 +41,8 @@ export interface Options {
     /** What to say about a tool that isn't in `tools`. */
     missing?: (name: string) => string;
     update: Updater;
+    /** Resolves once the player has finished a BitNode, if they have. */
+    lateGame?: Promise<void>;
     log: (text: string) => void;
 }
 
@@ -64,6 +66,7 @@ type ToGame =
 type FromGame =
     | { type: 'hello'; version: string }
     | { type: 'update_failed'; message: string }
+    | { type: 'late_game' }
     | { type: 'result'; id: number; value: unknown }
     | { type: 'error'; id: number; code: ErrorCode; message: string };
 
@@ -79,6 +82,7 @@ type ErrorCode = 'unknown_tool' | 'failed';
 export function converse(socket: Socket, options: Options): Promise<Ending> {
     const { version, tools, update, log } = options;
     let ending: Ending = 'closed';
+    let open = true;
     /** The calls we're working on, by id. */
     const active = new Map<number, AbortController>();
 
@@ -114,6 +118,7 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
     const ended = new Promise<Ending>((resolve) => {
         socket.onopen = () => send({ type: 'hello', version });
         socket.onclose = () => {
+            open = false;
             // Nobody can get an answer any more.
             for (const cancel of active.values()) cancel.abort();
             resolve(ending);
@@ -123,6 +128,10 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
             switch (frame?.type) {
                 case 'welcome':
                     log(`SUCCESS: connected as version ${version}`);
+                    options.lateGame?.then(
+                        () => open && send({ type: 'late_game' }),
+                        () => undefined,
+                    );
                     break;
                 case 'outdated':
                     log(`INFO: updating from ${version} to ${frame.version}`);

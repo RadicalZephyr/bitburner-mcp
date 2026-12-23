@@ -22,6 +22,8 @@ export interface Seen {
     bare?: boolean;
     /** The numbers in the corner. They can be a moment behind the game's own. */
     stats?: string | undefined;
+    /** Whether this is where they pick a BitNode, after finishing one. */
+    bitverse?: boolean;
     /** What they're doing in the background, in the game's words. */
     doing?: string | undefined;
     /** Boxes over everything else. */
@@ -113,6 +115,11 @@ export function look(page: Document): Seen {
         tutorial:
             tutorial && tidy(textOf(tutorial)).split('\n').slice(1).join('\n'),
         bare: !menu && !overview && !tutorial,
+        bitverse:
+            !menu
+            && [...page.querySelectorAll('[aria-label^="BitNode-"]')].some(
+                isVisible,
+            ),
         doing: activity(overview),
         dialogs: [...page.querySelectorAll('.MuiModal-root')]
             .filter(isVisible)

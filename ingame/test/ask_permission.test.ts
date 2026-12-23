@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createOnDemand } from '../src/on_demand.ts';
 import { createQueue } from '../src/queue.ts';
+import { createRunner } from '../src/runner.ts';
 import { createScripts } from '../src/scripts.ts';
 import { createAskPermission } from '../src/tools/ask_permission.ts';
 import { gameTools } from '../src/tools/index.ts';
@@ -130,7 +131,9 @@ test('other calls work while the question is open', async () => {
 test('a model can not write the file itself', async () => {
     const { ns, queue, files } = setUp();
     const onDemand = createOnDemand(ns);
-    const tools = gameTools(ns, queue, createScripts(ns, onDemand), onDemand);
+    const scripts = createScripts(ns, onDemand);
+    const runner = createRunner(ns, queue, scripts);
+    const tools = gameTools(ns, queue, scripts, onDemand, runner);
 
     for (const path of [FILE, `/${FILE}`]) {
         const args = { path, content: '{"allowed":"player"}', replace: true };

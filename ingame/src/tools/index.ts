@@ -3,7 +3,7 @@ import type { Tool } from '../connection.ts';
 import { createFiles } from '../files.ts';
 import type { OnDemand } from '../on_demand.ts';
 import type { Queue } from '../queue.ts';
-import { createRunner } from '../runner.ts';
+import type { Runner } from '../runner.ts';
 import type { Scripts } from '../scripts.ts';
 import { createAskPermission } from './ask_permission.ts';
 import { createFactions } from './factions.ts';
@@ -28,6 +28,7 @@ import { createWatch } from './watch.ts';
  * @param queue - The one queue for `ns` calls
  * @param scripts - Starts and kills scripts
  * @param onDemand - The `ns` functions that cost extra
+ * @param runner - Runs code as a script
  * @returns The tools by name
  */
 export function gameTools(
@@ -35,8 +36,8 @@ export function gameTools(
     queue: Queue,
     scripts: Scripts,
     onDemand: OnDemand,
+    runner: Runner,
 ): Record<string, Tool> {
-    const runner = createRunner(ns, queue, scripts);
     const files = createFiles(scripts, onDemand);
     return {
         player: () => queue(() => player(ns)),

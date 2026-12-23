@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { NS } from '@ns';
 import { createOnDemand } from '../src/on_demand.ts';
 import { createQueue } from '../src/queue.ts';
+import { createRunner } from '../src/runner.ts';
 import { createScripts } from '../src/scripts.ts';
 import { gameTools } from '../src/tools/index.ts';
 import { player } from '../src/tools/player.ts';
@@ -40,6 +41,8 @@ test('the game has exactly the tools in the catalog that it runs', () => {
     const ns = { atExit() {} } as unknown as NS;
     const onDemand = createOnDemand(ns);
     const scripts = createScripts(ns, onDemand);
+    const queue = createQueue();
+    const runner = createRunner(ns, queue, scripts);
     const file = new URL('../../tools.json', import.meta.url);
     const catalog = JSON.parse(readFileSync(file, 'utf8')) as {
         name: string;
@@ -47,7 +50,7 @@ test('the game has exactly the tools in the catalog that it runs', () => {
     }[];
 
     assert.deepEqual(
-        Object.keys(gameTools(ns, createQueue(), scripts, onDemand)).sort(),
+        Object.keys(gameTools(ns, queue, scripts, onDemand, runner)).sort(),
         catalog
             .filter((tool) => tool.runs_in !== 'daemon')
             .map((tool) => tool.name)

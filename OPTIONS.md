@@ -41,7 +41,8 @@ and `writer` or `player` as the `--tier`.
 ### --late-game
 
 Includes all of the game's docs, and what the tools can do later in the game. For
-people who've played it before.
+people who've played it before and start over. It also leaves out how to help a
+beginner.
 
 ### --version
 

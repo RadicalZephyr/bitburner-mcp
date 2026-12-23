@@ -84,6 +84,7 @@ fn receive(game: &Game, connection_id: u64, text: &str) {
             tracing::warn!(message, "the game script couldn't update itself");
             game.update_failed(connection_id, message);
         }
+        Ok(FromGame::LateGame) => game.reached_late_game(connection_id),
         Ok(FromGame::Hello { .. }) => tracing::warn!("ignoring a second hello"),
         Err(err) => tracing::warn!(%err, "ignoring a frame we can't read"),
     }

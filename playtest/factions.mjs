@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startGame } from './game.mjs';
+import { pause, startGame } from './game.mjs';
 
 const [withAccess, without] = process.argv.slice(2);
 assert.ok(withAccess, 'It needs a save in BitNode 4');
@@ -13,13 +13,25 @@ async function inGame(port, save, check) {
     const work = mkdtempSync(join(tmpdir(), 'factions-'));
     const game = await startGame(port, work, save);
     try {
-        await check(game.mcp);
+        await check(game.mcp, game);
     } finally {
         await game.stop();
     }
 }
 
-async function allowed(mcp) {
+/** Whether a new player's session gets to the late game by itself. */
+async function becomesLate({ newPlayer }) {
+    const session = await newPlayer();
+    for (let i = 0; i < 16; i++) {
+        if (await session.isLate()) return true;
+        await pause(500);
+    }
+    return false;
+}
+
+async function allowed(mcp, game) {
+    assert.equal(await becomesLate(game), true);
+    assert.match(await mcp('list_files', { filter: 'mcp/' }), /late_game\.json/);
     const ram = async () => JSON.parse(await mcp('run_code', { code: "return ns.getServerUsedRam('home')" })).value;
     const before = await ram();
     const text = await mcp('factions', { augmentations: true });
@@ -48,7 +60,8 @@ async function allowed(mcp) {
     console.log(await mcp('factions', { names: ['Cybersec'] }));
 }
 
-async function refused(mcp) {
+async function refused(mcp, game) {
+    assert.equal(await becomesLate(game), false);
     for (const [tool, args] of [
         ['factions', {}],
         ['wait_until', { faction: 'CyberSec', reputation_above: 1, max_minutes: 0.1 }],

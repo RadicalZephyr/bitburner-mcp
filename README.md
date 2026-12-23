@@ -142,9 +142,10 @@ type `{"jsonrpc":"2.0","id":1,"method":"ping"}`. It answers
 
 ## Spoilers
 
-Without `--late-game`, nothing this server sends says what comes later in
-the game, and it asks the model to stick to the guide. That's as far as it
-can go. The model may know the game from its training, so it can still give
+Until you've played far enough to know, nothing this server sends says what
+comes later in the game, and it asks the model to stick to the guide. It can
+tell from your save, and `--late-game` skips the wait. That's as far as it can
+go. The model may know the game from its training, so it can still give
 something away, in an answer or in thinking that your client shows.
 
 In practice it holds back until it's pressed. Insisting gets past it, and

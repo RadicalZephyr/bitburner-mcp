@@ -56,8 +56,9 @@ export async function startGame(port, work, save) {
     execFileSync(SERVER, ['restart', '--force'], { env: { ...process.env, ...env } });
     const setup = await connect(['--tier', 'player', '--late-game'], env);
     let close = async () => {};
+    const closing = [setup.close];
     const stop = async () => {
-        setup.close();
+        for (const one of closing) one();
         // Stopping what started it isn't enough when it's in a container.
         await close();
         browser.kill();
@@ -94,7 +95,13 @@ export async function startGame(port, work, save) {
             await terminal(`kill mcp/mcp.js ${url}`);
             await run();
         };
-        return { restart, env, debugPort, page, terminal, mcp: setup.call, stop };
+        /** A session that starts out like a new player's. */
+        const newPlayer = async () => {
+            const session = await connect([], env);
+            closing.push(session.close);
+            return session;
+        };
+        return { restart, env, debugPort, page, terminal, mcp: setup.call, newPlayer, stop };
     } catch (error) {
         await stop();
         throw error;
@@ -111,7 +118,11 @@ async function connect(args, env) {
     let id = 0;
     async function request(method, params) {
         server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params })}\n`);
-        return JSON.parse((await lines.next()).value).result;
+        for (;;) {
+            const message = JSON.parse((await lines.next()).value);
+            // Anything else is a notification, like about new tools.
+            if (message.id === id) return message.result;
+        }
     }
     await request('initialize', {
         protocolVersion: '2025-11-25',
@@ -121,6 +132,15 @@ async function connect(args, env) {
     return {
         call: async (name, args) =>
             (await request('tools/call', { name, arguments: args })).content[0].text,
+        /** Whether this session has what comes later in the game. */
+        isLate: async () => {
+            const { tools } = await request('tools/list', {});
+            const { content } = await request('tools/call', { name: 'read_guide', arguments: {} });
+            const pages = content[0].text.includes('advanced/bitnodes');
+            const factions = tools.some(({ name }) => name === 'factions');
+            if (pages !== factions) throw new Error(`Pages ${pages}, but tools ${factions}`);
+            return pages;
+        },
         close: () => server.stdin.end(),
     };
 }

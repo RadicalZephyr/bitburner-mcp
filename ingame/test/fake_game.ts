@@ -110,6 +110,8 @@ type Launch = (
 /** What `ns.singularity` knows. */
 export interface Late {
     access: boolean;
+    bitNode: number;
+    sourceFiles: [number, number][];
     installed: string[];
     waiting: string[];
     factions: Record<
@@ -226,6 +228,13 @@ function serverCalls(
         getServerUsedRam: (name: string) =>
             find(name) && (name === 'home' ? 5.95 : 1.7),
         getServerMaxRam: (name: string) => find(name) && 8,
+        getResetInfo: () => {
+            script.enter();
+            return {
+                currentNode: late.bitNode,
+                ownedSF: new Map(late.sourceFiles),
+            };
+        },
         ps: (name: string) => {
             find(name);
             return [...script.others]
@@ -321,6 +330,8 @@ export function fakeGame(
     const levels = { hacking: 10, xp: 0 };
     const late: Late = {
         access: true,
+        bitNode: 1,
+        sourceFiles: [],
         installed: [],
         waiting: [],
         factions: {},

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::daemon::Cut;
@@ -29,6 +29,9 @@ pub(crate) struct Game {
     grace_ends: Instant,
     /// Notified whenever a call that had to wait should look again.
     arrival: Arc<Notify>,
+    /// Whether the connected game, or the last one, says that its player has
+    /// finished a BitNode.
+    late_game: Arc<watch::Sender<bool>>,
     state: Arc<Mutex<State>>,
 }
 
@@ -200,6 +203,11 @@ impl fmt::Display for CallError {
     }
 }
 
+/// Set it, and only tell anyone if that changes something.
+fn set(flag: &watch::Sender<bool>, value: bool) {
+    flag.send_if_modified(|flag| std::mem::replace(flag, value) != value);
+}
+
 impl Game {
     /// `call_timeout` is how long a call may take before we stop waiting, and
     /// `grace` how long from now calls wait for a game to connect.
@@ -208,6 +216,7 @@ impl Game {
             call_timeout,
             grace_ends: Instant::now() + grace,
             arrival: Arc::new(Notify::new()),
+            late_game: Arc::new(watch::Sender::new(false)),
             state: Arc::new(Mutex::new(State {
                 status: Status::Disconnected,
                 updating: None,
@@ -336,6 +345,8 @@ impl Game {
             to_game,
             pending: HashMap::new(),
         };
+        // It could be another save. If it isn't, it says so right away.
+        set(&self.late_game, false);
         if let Status::Connected(old) =
             std::mem::replace(&mut state.status, Status::Connected(connection))
         {
@@ -347,6 +358,19 @@ impl Game {
         }
         self.arrival.notify_waiters();
         (id, frames)
+    }
+
+    /// Whether the player has finished a BitNode, as far as we know.
+    pub(crate) fn late_game(&self) -> watch::Receiver<bool> {
+        self.late_game.subscribe()
+    }
+
+    /// The connected game says that its player has finished a BitNode.
+    pub(crate) fn reached_late_game(&self, connection_id: u64) {
+        let state = self.lock();
+        if matches!(&state.status, Status::Connected(c) if c.id == connection_id) {
+            set(&self.late_game, true);
+        }
     }
 
     /// Forget a connection, unless a newer game already took its place.

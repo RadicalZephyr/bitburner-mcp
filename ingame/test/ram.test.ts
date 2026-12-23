@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { wrap } from '../src/runner.ts';
+import { ASK } from '../src/late_game.ts';
 import { statusOf } from '../src/script_status.ts';
 import { soldBy, standingWith } from '../src/tools/factions.ts';
 import { prepare, start } from '../src/tools/run_script.ts';
@@ -125,6 +126,12 @@ test('no step of starting a script needs more than 3GB', () => {
         'getRecentScripts', // 0.2
         'isRunning', // 0.1
     ]);
+});
+
+test('looking for the late game costs what we say it does', () => {
+    const names = [...charged(wrap(ASK))];
+    assert.deepEqual(names, ['getResetInfo']);
+    assert.equal(costOf('getResetInfo'), 1);
 });
 
 test('looking at factions costs what we say it does', () => {

@@ -1,6 +1,8 @@
 //! The MCP side: what the client can see and call.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use rmcp::model::{
@@ -8,15 +10,26 @@ use rmcp::model::{
     Implementation, JsonObject, ListToolsResult, PaginatedRequestParams, ServerCapabilities,
     ServerConfig, ServerNotification, SubscriptionFilter, ToolListChangedNotification,
 };
-use rmcp::service::{RequestContext, ServerInitializeError, SubscriptionContext};
+use rmcp::service::{
+    NotificationContext, RequestContext, ServerInitializeError, SubscriptionContext,
+};
 use rmcp::{RoleServer, ServerHandler, ServiceExt};
 use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::watch;
+use tokio::time::{sleep, timeout};
 
 use crate::catalog::{Catalog, RunsIn, Session, Tier};
 use crate::game::{CallError, Game, Kind};
 use crate::sync::{self, Sync};
 use crate::{api, guide, permission, play_style, scripts_folder};
+
+/// How long whether it's the late game has to stay the same before clients hear
+/// of it. It's briefly unknown when the game connects again.
+const SETTLE: Duration = Duration::from_millis(500);
+
+/// How often to check whether a client that we tell about changes is still there.
+const STILL_THERE: Duration = Duration::from_secs(60);
 
 /// Serve MCP over a byte stream until the client closes it, with
 /// what `session` allows, running tools in `game`. Messages are newline-delimited JSON-RPC.
@@ -37,6 +50,12 @@ where
     let sync = folder.map(Sync::new);
     let server = McpServer {
         catalog: Catalog::load(&session)?,
+        late_catalog: Catalog::load(&Session {
+            late_game: true,
+            ..session.clone()
+        })?,
+        late_game: game.late_game(),
+        told: AtomicBool::new(false),
         game,
         sync,
         session,
@@ -54,6 +73,11 @@ where
 
 struct McpServer {
     catalog: Catalog,
+    /// The one for when the player has finished a BitNode.
+    late_catalog: Catalog,
+    late_game: watch::Receiver<bool>,
+    /// Whether we've told the model that they have.
+    told: AtomicBool,
     game: Game,
     sync: Option<Sync>,
     session: Session,
@@ -62,14 +86,51 @@ struct McpServer {
 }
 
 impl McpServer {
+    /// Whether this session may know what comes later in the game: because the
+    /// person said so, or because they've been there.
+    fn is_late_game(&self) -> bool {
+        self.session.late_game || *self.late_game.borrow()
+    }
+
+    fn catalog(&self) -> &Catalog {
+        if self.is_late_game() {
+            &self.late_catalog
+        } else {
+            &self.catalog
+        }
+    }
+
+    /// What to tell the model once, when we've found out that it's the late game.
+    fn news(&self) -> Option<&'static str> {
+        let news = !self.session.late_game && *self.late_game.borrow();
+        (news && !self.told.swap(true, Ordering::Relaxed)).then_some(guide::REACHED_LATE_GAME)
+    }
+
+    /// Wait until there are other tools than before.
+    async fn tools_change(&self, known: &mut bool) {
+        let mut late_game = self.late_game.clone();
+        loop {
+            let now = *late_game.borrow_and_update();
+            if self.session.late_game || now == *known {
+                if late_game.changed().await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+                continue;
+            }
+            sleep(SETTLE).await;
+            if *late_game.borrow() == now {
+                *known = now;
+                return;
+            }
+        }
+    }
+
     /// Run one of the tools that don't happen in the game, or not only there.
     async fn run_here(&self, tool: &str, args: &JsonObject) -> Result<Value, String> {
         let path = |name| args.get(name).and_then(Value::as_str);
         match (tool, &self.session.scripts) {
-            ("read_guide", _) => {
-                guide::read(path("page"), self.session.late_game).map(Value::String)
-            }
-            ("read_api", _) => api::read(path("name"), self.session.late_game).map(Value::String),
+            ("read_guide", _) => guide::read(path("page"), self.is_late_game()).map(Value::String),
+            ("read_api", _) => api::read(path("name"), self.is_late_game()).map(Value::String),
             ("play_style", _) => {
                 let args = Value::Object(args.clone());
                 let advice = play_style::play_style(&self.data_folder, &args).await;
@@ -99,8 +160,8 @@ impl ServerHandler for McpServer {
             .build();
         let config = ServerConfig::new(capabilities)
             .with_server_info(Implementation::new(env!("CARGO_PKG_NAME"), crate::VERSION));
-        let guide = (!self.session.late_game).then_some(guide::INSTRUCTIONS);
-        let sync = self.sync.as_ref().map(|_| sync::INSTRUCTIONS);
+        let guide = (!self.session.late_game).then(|| guide::instructions(self.is_late_game()));
+        let sync = self.sync.as_ref().map(|_| sync::INSTRUCTIONS.to_owned());
         let instructions: Vec<_> = guide.into_iter().chain(sync).collect();
         if instructions.is_empty() {
             config
@@ -116,20 +177,40 @@ impl ServerHandler for McpServer {
         Some(requested.clone())
     }
 
-    /// The catalog never changes while we run. But a client that starts
-    /// listening may have its list from the daemon before this one, so tell it
-    /// to ask again.
+    /// The tools change when the player gets to the late game. And a client that
+    /// starts listening may have its list from the daemon before this one, so
+    /// tell it to ask again.
     async fn listen(&self, context: SubscriptionContext) -> Result<(), ErrorData> {
-        let changed = ToolListChangedNotification::default();
-        let sent = context
-            .sink()
-            .send(ServerNotification::ToolListChangedNotification(changed))
-            .await;
-        if let Err(err) = sent {
-            tracing::debug!(%err, "client isn't listening for tool changes");
+        let mut known = *self.late_game.borrow();
+        let tell = async {
+            loop {
+                let changed = ToolListChangedNotification::default();
+                let sent = context
+                    .sink()
+                    .send(ServerNotification::ToolListChangedNotification(changed))
+                    .await;
+                if let Err(err) = sent {
+                    tracing::debug!(%err, "client isn't listening for tool changes");
+                }
+                self.tools_change(&mut known).await;
+            }
+        };
+        tokio::select! {
+            () = tell => {}
+            () = context.cancelled() => {}
         }
-        context.cancelled().await;
         Ok(())
+    }
+
+    /// Clients that use the `initialize` handshake don't ask to hear of changes.
+    async fn on_initialized(&self, context: NotificationContext<RoleServer>) {
+        let mut known = *self.late_game.borrow();
+        while !context.peer.is_transport_closed() {
+            let changed = timeout(STILL_THERE, self.tools_change(&mut known)).await;
+            if changed.is_ok() && context.peer.notify_tool_list_changed().await.is_err() {
+                return;
+            }
+        }
     }
 
     async fn list_tools(
@@ -137,7 +218,7 @@ impl ServerHandler for McpServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(self.catalog.tools()))
+        Ok(ListToolsResult::with_all_items(self.catalog().tools()))
     }
 
     async fn call_tool(
@@ -146,7 +227,7 @@ impl ServerHandler for McpServer {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         // One above the client's tier looks just like one that doesn't exist.
-        let Some(entry) = self.catalog.get(&request.name) else {
+        let Some(entry) = self.catalog().get(&request.name) else {
             return Err(ErrorData::invalid_params(
                 format!("Unknown tool: {}", request.name),
                 None,
@@ -196,6 +277,7 @@ impl ServerHandler for McpServer {
             Err(err) => CallToolResult::error(vec![ContentBlock::text(err)]),
         };
         result.content.extend(note.map(ContentBlock::text));
+        result.content.extend(self.news().map(ContentBlock::text));
         Ok(result.into())
     }
 }

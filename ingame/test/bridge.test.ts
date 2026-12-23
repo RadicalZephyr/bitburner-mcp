@@ -138,6 +138,25 @@ test('answers screen, and says what to do about the rest', async () => {
     bridge.stop();
 });
 
+test('says when the player gets to pick a BitNode', async () => {
+    let after: Seen = { ...CLOSED, bare: true };
+    const { bridge, sockets } = build(CLOSED, { see: () => after });
+    await pause(20);
+    const [socket] = sockets;
+    socket?.receive({ type: 'welcome' });
+    await pause(20);
+    assert.deepEqual(socket?.sent, []);
+    assert.equal(bridge.lateGame(), false);
+
+    after = { ...after, bitverse: true };
+    await pause(20);
+
+    assert.deepEqual(socket?.sent, [{ type: 'late_game' }]);
+    // For the next `mcp.js`.
+    assert.equal(bridge.lateGame(), true);
+    bridge.stop();
+});
+
 test('says that it cannot update itself', async () => {
     const { bridge, sockets } = build(at('1'));
     await pause(20);
@@ -258,4 +277,21 @@ test('remembers why it was there', async () => {
     bridge.stop();
 
     assert.equal(bridge.reason(), 'reset');
+});
+
+test('stops looking at the page once it is replaced', async () => {
+    let looks = 0;
+    const see = () => {
+        looks++;
+        return { ...CLOSED, bare: true };
+    };
+    const { bridge, sockets } = build(CLOSED, { see });
+    await pause(20);
+
+    sockets[0]?.receive({ type: 'replaced' });
+    await bridge.done;
+    const before = looks;
+    await pause(30);
+
+    assert.ok(looks <= before + 1, `${looks - before} more`);
 });

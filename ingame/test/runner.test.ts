@@ -110,7 +110,9 @@ test('other tools work while code is running', async () => {
     const game = fakeGame();
     const onDemand = createOnDemand(game.ns);
     const scripts = createScripts(game.ns, onDemand);
-    const tools = gameTools(game.ns, createQueue(), scripts, onDemand);
+    const queue = createQueue();
+    const runner = createRunner(game.ns, queue, scripts);
+    const tools = gameTools(game.ns, queue, scripts, onDemand, runner);
     let finished = false;
 
     const running = Promise.resolve(

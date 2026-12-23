@@ -49,6 +49,8 @@ export interface Bridge {
     stop: () => void;
     /** Why it's there, once it knows. */
     reason: () => Reason | undefined;
+    /** Whether it has seen the player finish a BitNode. */
+    lateGame: () => boolean;
     /** Resolves when it's over. */
     done: Promise<void>;
 }
@@ -103,6 +105,7 @@ export function buildBridge(options: Options): Bridge {
     let reason: Reason | undefined;
     /** Whether we're about to start `mcp.js` ourselves. */
     let restarting = false;
+    let lateGame = false;
     let socket: Socket | undefined;
     const stop = () => {
         stopped = true;
@@ -122,6 +125,18 @@ export function buildBridge(options: Options): Bridge {
         restarting = false;
     }
 
+    /** Watch for the screen they get to, which takes a while to appear. */
+    async function finishBitNode(): Promise<void> {
+        while (!stopped) {
+            if (see().bitverse) {
+                lateGame = true;
+                return;
+            }
+            await pause(retry);
+        }
+        throw new Error('The bridge stopped before that.');
+    }
+
     async function stay(): Promise<void> {
         await pause(settle);
         // Another `mcp.js` can be here already.
@@ -139,6 +154,9 @@ export function buildBridge(options: Options): Bridge {
         if (options.restart && found !== 'tutorial') {
             startAgain(options.restart).catch(() => undefined);
         }
+        const finished = finishBitNode();
+        // Nobody may be connected to hear that it failed.
+        finished.catch(() => undefined);
         while (!stopped) {
             socket = open(url);
             const ending = await converse(socket, {
@@ -147,16 +165,24 @@ export function buildBridge(options: Options): Bridge {
                 missing,
                 // That takes `ns`. The next `mcp.js` does it.
                 update: async (_update, _ended, failed) => failed(missing()),
+                lateGame: finished,
                 log: () => undefined,
             });
             if (ending === 'replaced') break;
             if (!stopped) await pause(retry);
         }
         clearTimeout(timer);
+        // The other loops end with us.
+        stopped = true;
     }
 
     // If the page can't be read, there's nothing for us to do.
-    return { stop, reason: () => reason, done: stay().catch(() => undefined) };
+    return {
+        stop,
+        reason: () => reason,
+        lateGame: () => lateGame,
+        done: stay().catch(() => undefined),
+    };
 }
 
 /** Leave a bridge on the page, where the next `mcp.js` finds it. */
@@ -168,13 +194,16 @@ export function leaveBridge(options: Options): void {
  * Stop the bridge that an earlier `mcp.js` left. The MCP server talks to
  * whoever connected last, so it could take our place.
  *
- * @returns Why there was one
+ * @returns Why there was one, and whether it saw the player finish a BitNode
  */
-export function stopBridge(): Reason | undefined {
+export function stopBridge(): {
+    reason: Reason | undefined;
+    lateGame: boolean;
+} {
     const bridge = Reflect.get(globalThis, PLACE) as Bridge | undefined;
     bridge?.stop();
     Reflect.deleteProperty(globalThis, PLACE);
-    return bridge?.reason();
+    return { reason: bridge?.reason(), lateGame: bridge?.lateGame() ?? false };
 }
 
 function pause(ms: number): Promise<void> {

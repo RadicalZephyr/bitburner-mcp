@@ -6,7 +6,7 @@ mod common;
 use bitburner_mcp::{Session, Tier};
 use serde_json::{Value, json};
 
-use common::{Client, Daemon, error_text, meta, options, result_text};
+use common::{Client, Daemon, FakeGame, error_text, meta, options, result_text};
 
 const TIERS: [Tier; 3] = [Tier::Analyst, Tier::Writer, Tier::Player];
 
@@ -89,6 +89,120 @@ async fn the_guide_works_without_a_game() {
 
     assert!(page.starts_with("# RAM"), "{page}");
     assert_eq!(read(&mut client, "/basic/ram.md").await, page);
+}
+
+/// Tell the daemon that this game's player has finished a BitNode, and wait
+/// until it has read that.
+async fn reach_late_game(game: &mut FakeGame, client: &mut Client) {
+    game.send(json!({"type": "late_game"})).await;
+    for _ in 0..100 {
+        if pages(client)
+            .await
+            .contains(&"advanced/bitnodes".to_owned())
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the late pages never came");
+}
+
+async fn has_factions(client: &mut Client) -> bool {
+    let list = client.request("tools/list", json!({"_meta": meta()})).await;
+    let tools = list["result"]["tools"].as_array().expect("tools");
+    tools.iter().any(|tool| tool["name"] == "factions")
+}
+
+#[tokio::test]
+async fn finishing_a_bitnode_opens_everything_in_the_same_session() {
+    let (daemon, mut client) = start(Tier::Analyst, false).await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    assert!(!has_factions(&mut client).await);
+
+    reach_late_game(&mut game, &mut client).await;
+
+    assert!(has_factions(&mut client).await);
+    let api = client
+        .call("read_api", json!({"name": "ns.singularity"}))
+        .await;
+    assert_ne!(api["result"]["isError"], true, "{api}");
+    // The way of helping stays, and the part about finding out goes.
+    let discovered = discover(&mut client).await;
+    let instructions = discovered["result"]["instructions"].as_str().expect("some");
+    assert!(instructions.contains("Give one step at a time"));
+    assert!(instructions.contains("finished a BitNode"));
+    assert!(!instructions.contains("find out by playing"));
+}
+
+#[tokio::test]
+async fn the_model_hears_once_that_everything_is_open() {
+    let (daemon, mut client) = start(Tier::Analyst, false).await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    let mut notes = 0;
+    game.send(json!({"type": "late_game"})).await;
+    for _ in 0..20 {
+        let answer = client
+            .call("read_guide", json!({"page": "basic/ram"}))
+            .await;
+        notes += answer.to_string().matches("has finished a BitNode").count();
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(notes, 1);
+
+    // Someone who said so from the start has nothing to hear.
+    let session = Session {
+        late_game: true,
+        ..Session::default()
+    };
+    let mut client = Client::spawn_with(daemon.addr, session, || Ok(()));
+    let answer = client
+        .call("read_guide", json!({"page": "basic/ram"}))
+        .await;
+    assert!(!answer.to_string().contains("has finished a BitNode"));
+}
+
+#[tokio::test]
+async fn another_save_starts_without_the_late_game() {
+    let (daemon, mut client) = start(Tier::Analyst, false).await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    reach_late_game(&mut game, &mut client).await;
+
+    let _other = FakeGame::connected(daemon.addr).await;
+
+    assert!(!has_factions(&mut client).await);
+    assert!(
+        !pages(&mut client)
+            .await
+            .contains(&"advanced/bitnodes".to_owned())
+    );
+}
+
+/// Both kinds of client: one that asks to hear of changes, and one that did the
+/// `initialize` handshake.
+#[tokio::test]
+async fn clients_hear_that_the_tools_changed() {
+    let (daemon, mut listening) = start(Tier::Analyst, false).await;
+    let mut old = Client::spawn(daemon.addr);
+    old.initialize("2025-11-25").await;
+    old.send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+        .await;
+    old.request("tools/list", json!({})).await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+    let params = json!({"notifications": {"toolsListChanged": true}, "_meta": meta()});
+    let listen = json!({
+        "jsonrpc": "2.0", "id": "l", "method": "subscriptions/listen", "params": params,
+    });
+    listening.send(listen).await;
+    for _ in 0..2 {
+        listening.receive().await;
+    }
+
+    game.send(json!({"type": "late_game"})).await;
+
+    for client in [&mut listening, &mut old] {
+        let heard = client.receive().await;
+        assert_eq!(heard["method"], "notifications/tools/list_changed");
+    }
 }
 
 /// The tool `factions`, and the arguments of `wait_until` that go with it.

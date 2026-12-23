@@ -10,8 +10,9 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ### Added
 
-- With the option for experienced players, `factions` shows how you stand with
-  them and what they sell, and `wait_until` can wait for reputation.
+- For experienced players, `factions` shows how you stand with them and what they
+  sell, and `wait_until` can wait for reputation. The AI can tell from your save
+  whether that's you, so you don't need an option for it.
 
 ### Changed
 

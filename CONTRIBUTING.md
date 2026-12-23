@@ -126,8 +126,8 @@ tier never changes the game.
 ### Spoilers
 
 The people who made Bitburner and the people who play it care a lot about new
-players finding things out for themselves. Without `--late-game`, nothing this
-server sends may name what comes later in the game, or hint that there's
+players finding things out for themselves. Until the player has finished a
+BitNode, and without `--late-game`, nothing this server sends may name what comes later in the game, or hint that there's
 something to give away. Clients can show players what a model reads and thinks,
 so don't tell it what to keep quiet about either: say what to do instead.
 
