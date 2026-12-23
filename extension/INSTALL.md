@@ -1,30 +1,31 @@
-Ask Claude about your Bitburner game. It sees where you are, and gives you one step at a time.
+Get help with Bitburner from your AI app. It sees where you are in the game, and gives you one step at a time.
 
 **This is a release candidate**, so please [say what goes wrong](https://github.com/RadicalZephyr/bitburner-mcp/issues).
 
 ## Install
 
-1. Get [Claude Desktop](https://claude.ai/download) and Bitburner, on [Steam](https://store.steampowered.com/app/1812820/Bitburner/) or [in your browser](https://bitburner-official.github.io/).
-2. Download the `.mcpb` file below.
-3. In Claude Desktop, go to **Settings > Extensions > Advanced settings > Install Extension…** and choose that file. Double-clicking it doesn't always work, and dropping it into a chat only uploads it.
-4. If you're new to Bitburner, follow the game's own tutorial first. Claude can help if you get stuck.
-5. In a new chat, ask **"What should I do now in Bitburner?"** Claude tells you how to connect the game.
+You need Bitburner, on [Steam](https://store.steampowered.com/app/1812820/Bitburner/) or [in your browser](https://bitburner-official.github.io/), and an AI app on the same computer that can use local MCP servers. Windows and Linux work.
+
+1. Add this to your app:
+   - **Claude Desktop:** download the `.mcpb` file below. Go to **Settings > Extensions > Advanced settings > Install Extension…** and choose it. Double-clicking it doesn't always work, and dropping it into a chat only uploads it.
+   - **Any other app:** download the archive for your system, and unpack it somewhere it can stay. If your app installs plugins from a folder, choose the unpacked one. Otherwise add a local (STDIO) MCP server in its settings, with the full path to the `bitburner-mcp` program as the command, and `--may-ask` and `player` as its arguments. `OPTIONS.md` in the archive has the steps for some apps.
+2. If you're new to Bitburner, follow the game's own tutorial first. Your AI app can help if you get stuck.
+3. In a new chat, ask **"What should I do now in Bitburner?"** The answer tells you how to connect the game.
 
 ## Update
 
 There are no automatic updates yet, so do this for each new version:
 
-1. Download the new `.mcpb` file.
-2. In Claude Desktop, turn the Bitburner extension off in **Settings > Extensions**, and wait a minute. Otherwise Windows can say `EPERM: operation not permitted`, because the old version is still running.
-3. Install the new file the same way as the first time, and make sure the extension is on.
-4. Start a new chat.
+1. Download the new file for your app.
+2. Put it in place of the old one:
+   - **Claude Desktop:** install it the same way as the first time. If you're updating from 0.1.0-rc.2 or older on Windows, first turn the Bitburner extension off and wait a minute. Otherwise Windows can say `EPERM: operation not permitted`.
+   - **Any other app:** quit the app, wait a minute, and replace the old files with the new ones.
+3. Start a new chat.
 
 You don't have to do anything in the game. The script there updates itself, and your answers and permissions stay as they are.
 
 ## Good to know
 
-It only reads your game until you say otherwise. The first time Claude wants to save or run a script, the game asks you.
+It only reads your game until you say otherwise. The first time the AI wants to save or run a script, the game asks you.
 
 The program isn't signed, so Windows may warn you about it.
-
-For other AI apps, get the archive for your system. It has the program and `OPTIONS.md`, which says how to set it up. To update, quit the app, wait a minute, and put the new files in place of the old ones.

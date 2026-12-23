@@ -20,7 +20,7 @@ The MCP server has `ingame/dist/mcp/mcp.js` built in, so build `ingame/` before 
 
 `extension/` is the Claude Desktop extension: `manifest.json`, `pack.mjs`, which packs it from built binaries, and `try.mjs`, which starts the packed files like an app does. `pack.mjs` also makes an archive for each system with the program, which is an Agent Plugin too (<https://agent-plugins.org>). It uses version 1.0.0 of that format, which has fewer fields than the current one. CI (`.github/workflows/ci.yml`) runs every check on Linux, Windows and macOS, and drafts a release for a `v*` tag. `CONTRIBUTING.md` has the steps for a release.
 
-`CHANGELOG.md` follows Keep a Changelog. Add what matters to users to `[Unreleased]` in the same commit, in their words and without spoilers, because `extension/notes.mjs` puts a version's section into its release notes.
+`CHANGELOG.md` follows Keep a Changelog. Add what matters to users to `[Unreleased]` in the same commit, in their words, without spoilers, and for any AI app rather than Claude, because `extension/notes.mjs` puts a version's section into its release notes.
 
 `ingame/` (Node 22, pinned in `ingame/mise.toml`):
 

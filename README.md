@@ -81,8 +81,10 @@ that order.
 For Claude Desktop on Windows or Linux, get the `.mcpb` file from the
 [releases](https://github.com/RadicalZephyr/bitburner-mcp/releases), and choose
 it in **Settings > Extensions > Advanced settings > Install Extension…**.
-Claude tells you the rest. For other clients, the releases have the program by
-itself. What follows is for those, and for working on it.
+It tells you the rest in a new chat. For other clients, the releases have an
+archive with the program, which is also a plugin in the
+[Agent Plugins](https://agent-plugins.org) format. What follows is for those,
+and for working on it.
 
 1. Register the MCP server with your MCP client as a stdio server, e.g.
    `claude mcp add bitburner -- /path/to/bitburner-mcp`. The daemon it

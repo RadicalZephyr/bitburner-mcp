@@ -182,7 +182,9 @@ take a long time to find a Mac. Look at them before you publish the draft.
 When a change matters to people who use this, add it to `[Unreleased]` in
 `CHANGELOG.md` in the same commit. The release notes have that version's section,
 and new players read those, so write for them: no internals, and nothing that
-gives away what comes later in the game.
+gives away what comes later in the game. They use different apps and models, so
+say "the AI" or "your AI app", and only name one when it's about that one. The
+same goes for `extension/INSTALL.md`, which the notes start with.
 
 When you add or change a command line option, change `OPTIONS.md` with it.
 `--help` prints that file, and it comes with the extension.

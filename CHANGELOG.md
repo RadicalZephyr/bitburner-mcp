@@ -17,11 +17,11 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ### Added
 
-- Claude can see what's on your screen in the game: the open page, boxes, the
+- The AI can see what's on your screen in the game: the open page, boxes, the
   terminal, the script editor and log windows (`screen`). It only sees what you
   see.
 - When the game stops the connection, as the tutorial and installing
-  augmentations do, Claude can still see your screen and tell you what to do.
+  augmentations do, the AI can still see your screen and tell you what to do.
   If you stop it yourself, it stays off.
 - After an install, the game asks once whether the connection may start itself
   again next time.
@@ -36,19 +36,19 @@ New players read this too, so it doesn't name what comes later in the game.
 ### Changed
 
 - `servers` shows more than five copies of a script as one row.
-- When a tool needs your permission, Claude is told more clearly to announce the
+- When a tool needs your permission, the AI is told more clearly to announce the
   question before it appears in the game.
 - After an interruption, tools that only read or watch can be started again
   without asking you.
 
 ### Fixed
 
-- Claude finds out why a script crashed, also when the script turned off its log.
+- The AI finds out why a script crashed, also when the script turned off its log.
 - On Windows, updating the extension failed with `EPERM: operation not
   permitted` while the old version was running. For the update to this version
   you still have to turn the extension off first.
 - `servers` failed when your home computer had almost no RAM left.
-- When you changed how you want to be helped, Claude sometimes didn't save it.
+- When you changed how you want to be helped, the AI sometimes didn't save it.
 
 ## [0.1.0-rc.2] - 2026-12-22
 
@@ -59,9 +59,9 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ### Changed
 
-- New players go through the game's own tutorial before they connect. Claude
+- New players go through the game's own tutorial before they connect. The AI
   helps when they get stuck, instead of teaching the same things.
-- When you change a script, Claude shows you the whole new version, so that no
+- When you change a script, the AI shows you the whole new version, so that no
   line gets pasted in twice.
 - The instructions install the extension from Claude Desktop's settings, because
   double-clicking it doesn't always work.
@@ -78,13 +78,13 @@ The first release candidate.
 ### Added
 
 - An extension for Claude Desktop on Windows and Linux.
-- Claude reads your game: you, the servers, your files and your scripts' logs. It
+- The AI reads your game: you, the servers, your files and your scripts' logs. It
   can also watch how your money changes, or wait for something to happen.
-- Claude answers from the game's own documentation and its reference for scripts,
+- The AI answers from the game's own documentation and its reference for scripts,
   and sticks to what you need so far.
 - It asks how much you've programmed and how you want to be helped, and remembers
   the answer.
-- It only reads until you say otherwise. The game itself asks you before Claude
+- It only reads until you say otherwise. The game itself asks you before the AI
   may save or run scripts for the first time.
 - For people who write scripts on their own computer: `--scripts` and `--sync`
   copy a folder into the game.
