@@ -71,7 +71,10 @@ for (const [system, binary, name, command, options] of [
     cpSync(binary, at(`dist/${archive}/${name}`));
     chmodSync(at(`dist/${archive}/${name}`), 0o755);
     for (const [from, to] of TEXTS) cpSync(at(from), at(`dist/${archive}/${to}`));
-    const { args } = manifest.server.mcp_config;
+    // Plugins have no settings, so they get the default for that option.
+    const { args: all } = manifest.server.mcp_config;
+    const setting = all.findIndex((arg) => arg.startsWith('${user_config.'));
+    const args = all.toSpliced(setting - 1, 2);
     const mcp = {
         $schema: `${PLUGIN_SCHEMAS}/mcp.schema.json`,
         mcpServers: { bitburner: { type: 'stdio', command: `./${name}`, args } },

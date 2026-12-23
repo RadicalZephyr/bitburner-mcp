@@ -9,6 +9,7 @@
 //! to the daemon over a websocket. `protocol` has the frames.
 
 mod api;
+mod augment;
 mod catalog;
 mod daemon;
 mod game;

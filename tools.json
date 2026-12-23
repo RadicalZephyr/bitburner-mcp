@@ -499,6 +499,46 @@
   },
   {
     "tier": "player",
+    "runs_in": "both",
+    "needs": "late_game",
+    "may_take_seconds": 330,
+    "name": "install",
+    "description": "Install the augmentations that are bought and waiting, and come back afterwards. The player loses their money and their other servers, and every script stops. Files on home stay, and so does its RAM. Use this instead of installing with `run_code`, because it survives the disconnect. Unless the player has turned that off, the game asks them every time, for up to 5 minutes. So tell them first that a question will appear in the game. Before you call this, spend what money you can, because it's lost. Returns `installed`, how long it took, the `multipliers` that changed, each as before and after (some go down, because temporary bonuses start over), and with `then` also what `run_script` returns for that script. The game only allows this in BitNode 4 or with Source-File 4. It needs about 8GB of free RAM on home for a moment, or up to 16 times as much outside BitNode 4.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "then": {
+          "type": "string",
+          "description": "A script on home to start afterwards"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "Arguments for `then`"
+        },
+        "wait_seconds": {
+          "type": "number",
+          "description": "How long to watch `then` before returning. 2 if you leave it out, and 20 is the limit"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Install augmentations",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "player",
     "name": "run_code",
     "description": "Run JavaScript inside the running Bitburner game and return what it returns. Use it for something the player wants that no other tool does, and not to try things out. Calls that you send together run at the same time, so put steps that depend on each other into one call. The code is the body of an async function with the Netscript API in scope as `ns`, and it runs as its own script on the home server. Returns `value`, which has to survive JSON, and `logs`, the lines the code printed with `ns.print`.\n\nAwait every `ns` call that returns a promise (`ns.sleep`, `ns.hack` and so on): making another `ns` call while one is pending kills the script. Never loop without an `await`, because that freezes the whole game and the player has to force it to restart. The code is stopped after 25 seconds, so for anything longer, use `write_file` and start the script with `ns.run`.\n\nThe script needs 1.6GB of free RAM plus the cost of each `ns` function it names, and early in the game home has only 8GB. The error says how much it needed.",
     "inputSchema": {

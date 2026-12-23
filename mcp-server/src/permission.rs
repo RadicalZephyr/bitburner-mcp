@@ -58,7 +58,7 @@ pub(crate) async fn ask(game: &Game, tier: Tier, client: Option<&str>) -> Result
 
 /// What to call the client in the dialog. They're named for programs, like
 /// `claude-ai`.
-fn app_name(client: Option<&str>) -> String {
+pub(crate) fn app_name(client: Option<&str>) -> String {
     let name: String = client
         .unwrap_or_default()
         .chars()

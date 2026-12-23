@@ -17,6 +17,9 @@ New players read this too, so it doesn't name what comes later in the game.
 - `wait_until` can wait for a script by its name: until it ends, until its log says
   something, or until nothing new comes into its log, so the AI notices when a
   script is stuck.
+- For experienced players, `install` installs augmentations and comes back
+  afterwards. The game asks you every time, unless you turn that off with
+  `--ask-before-install false` or in the settings of the Claude Desktop extension.
 
 ### Changed
 

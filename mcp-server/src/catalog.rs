@@ -70,6 +70,8 @@ pub struct Session {
     /// Whether to copy what changed in that folder before every call to the
     /// game, instead of having `push_script`.
     pub sync: bool,
+    /// Whether to install augmentations without asking the player each time.
+    pub install_unasked: bool,
 }
 
 impl Session {
@@ -88,6 +90,9 @@ impl Session {
         if self.sync {
             query += "&sync=true";
         }
+        if self.install_unasked {
+            query += "&install_unasked=true";
+        }
         Ok(query)
     }
 
@@ -103,6 +108,7 @@ impl Session {
                     session.scripts = Some(PathBuf::from(&*scripts));
                 }
                 Some(("sync", sync)) => session.sync = sync.parse()?,
+                Some(("install_unasked", unasked)) => session.install_unasked = unasked.parse()?,
                 _ => bail!("unknown setting {pair}"),
             }
         }
@@ -117,6 +123,8 @@ pub(crate) enum RunsIn {
     #[default]
     Game,
     Daemon,
+    /// The daemon answers, with several calls to the game.
+    Both,
 }
 
 /// What a session has to have before a tool, or one of its arguments, exists

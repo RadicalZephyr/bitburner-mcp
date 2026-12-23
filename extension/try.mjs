@@ -35,7 +35,8 @@ const [extension, extensionFolder] = unpack('.mcpb');
 const { version, tools: listed, server: described } = json(extensionFolder, 'manifest.json');
 const names = listed.map((tool) => tool.name).sort();
 const { platform_overrides: overrides, ...usual } = described.mcp_config;
-const { command, args } = { ...usual, ...overrides[process.platform] };
+const { command, args: given } = { ...usual, ...overrides[process.platform] };
+const args = given.map((arg) => arg.replace('${user_config.ask_before_install}', 'true'));
 await check(extension, command.replace('${__dirname}', extensionFolder), args, PORT);
 // An update deletes the old version, and the daemon is still running now. The
 // retries are for Windows, which takes a moment to let go of a program.

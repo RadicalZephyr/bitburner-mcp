@@ -46,16 +46,16 @@ test('the game has exactly the tools in the catalog that it runs', () => {
     const file = new URL('../../tools.json', import.meta.url);
     const catalog = JSON.parse(readFileSync(file, 'utf8')) as {
         name: string;
-        runs_in?: 'daemon';
+        runs_in?: 'daemon' | 'both';
     }[];
 
     assert.deepEqual(
         Object.keys(gameTools(ns, queue, scripts, onDemand, runner)).sort(),
         catalog
-            .filter((tool) => tool.runs_in !== 'daemon')
+            .filter((tool) => tool.runs_in === undefined)
             .map((tool) => tool.name)
-            // No client ever sees this one.
-            .concat('ask_permission')
+            // No client ever sees these.
+            .concat('ask_permission', 'install_augmentations', 'installed')
             .sort(),
     );
 });

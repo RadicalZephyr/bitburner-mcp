@@ -77,6 +77,16 @@ there:
 node playtest/factions.mjs BITNODE-4.json.gz OTHER.json.gz
 ```
 
+## Checking `install`
+
+`node playtest/install.mjs` buys an augmentation, says no and then yes to the
+question, and checks that everything comes back. It needs a save from BitNode 4
+with money for a level of NeuroFlux Governor, and doesn't use a model:
+
+```bash
+node playtest/install.mjs BITNODE-4.json.gz
+```
+
 ## Checking the bridge
 
 `node playtest/bridge.mjs` checks what's left on the page when the game stops

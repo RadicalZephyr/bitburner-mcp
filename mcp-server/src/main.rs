@@ -90,6 +90,14 @@ fn session(args: &[String]) -> Result<Session> {
                 session.scripts = Some(scripts_folder(folder)?);
             }
             "--sync" => session.sync = true,
+            // Whatever isn't clear means that we ask. Apps can pass on a switch
+            // that they didn't fill in.
+            "--ask-before-install" => {
+                let ask = args
+                    .next()
+                    .context("--ask-before-install needs true or false")?;
+                session.install_unasked = ask == "false";
+            }
             _ => bail!("unknown option {arg}; --help lists them"),
         }
     }
@@ -282,6 +290,13 @@ mod tests {
         assert!(parse(&["--tier", "writer", "--scripts", ".", "--sync"]).is_ok());
         assert!(parse(&["--tier", "writer", "--sync"]).is_err());
         assert!(parse(&["--may-ask", "writer", "--scripts", ".", "--sync"]).is_err());
+
+        assert!(!parse(&[]).unwrap().install_unasked);
+        for (value, unasked) in [("true", false), ("false", true), ("${x}", false)] {
+            let session = parse(&["--ask-before-install", value]).unwrap();
+            assert_eq!(session.install_unasked, unasked, "{value}");
+        }
+        assert!(parse(&["--ask-before-install"]).is_err());
 
         let error = parse(&["--teir"]).unwrap_err().to_string();
         assert!(error.contains("--help"), "{error}");

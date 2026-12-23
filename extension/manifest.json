@@ -13,11 +13,20 @@
     "entry_point": "server/bitburner-mcp",
     "mcp_config": {
       "command": "${__dirname}/server/bitburner-mcp",
-      "args": ["--may-ask", "player"],
+      "args": ["--may-ask", "player", "--ask-before-install", "${user_config.ask_before_install}"],
       "env": {},
       "platform_overrides": {
         "win32": { "command": "${__dirname}/server/bitburner-mcp.exe" }
       }
+    }
+  },
+  "user_config": {
+    "ask_before_install": {
+      "type": "boolean",
+      "title": "Ask before installing augmentations",
+      "description": "Installing costs you your money and your servers in the game. With this on, the game asks you every time before the AI does it.",
+      "default": true,
+      "required": false
     }
   },
   "compatibility": { "platforms": ["win32", "linux"] }

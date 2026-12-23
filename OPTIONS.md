@@ -44,6 +44,13 @@ Includes all of the game's docs, and what the tools can do later in the game. Fo
 people who've played it before and start over. It also leaves out how to help a
 beginner.
 
+### --ask-before-install true|false
+
+Whether the game asks you every time before the AI installs augmentations, which
+costs you your money and your servers. It's `true` if you leave it out. With
+`false`, the AI installs whenever it wants to, if it may start scripts. An AI that
+may run any code could also install that way without asking.
+
 ### --version
 
 Shows the version. A build that isn't a release also says which commit it is.

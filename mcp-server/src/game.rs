@@ -60,8 +60,8 @@ pub(crate) struct Kind {
     pub(crate) only_reads: bool,
 }
 
-/// Counts a call for as long as it's running, if stopping should care.
-struct Running<'a> {
+/// Counts a call, or several that belong together, for as long as it's running, if stopping should care.
+pub(crate) struct Running<'a> {
     game: &'a Game,
     counter: Option<fn(&mut State) -> &mut usize>,
 }
@@ -226,6 +226,16 @@ impl Game {
                 port,
             })),
         }
+    }
+
+    /// How long an ordinary call may take.
+    pub(crate) fn call_timeout(&self) -> Duration {
+        self.call_timeout
+    }
+
+    /// Count as something that can change the game, for as long as this is kept.
+    pub(crate) fn changing(&self) -> Running<'_> {
+        Running::new(self, false, Duration::ZERO)
     }
 
     /// Run a tool in the game. Never retried, because a call that failed may

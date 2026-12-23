@@ -6,6 +6,7 @@ import { wrap } from '../src/runner.ts';
 import { ASK } from '../src/late_game.ts';
 import { statusOf } from '../src/script_status.ts';
 import { soldBy, standingWith } from '../src/tools/factions.ts';
+import { INSTALL, LOOK } from '../src/tools/install.ts';
 import { prepare, start } from '../src/tools/run_script.ts';
 import {
     APART,
@@ -146,6 +147,14 @@ test('looking at factions costs what we say it does', () => {
     assert.equal(company, wait);
     const script = cost(waitFor({ script: 'x.js', script_ends: true }, 1));
     assert.equal(Number((script - cost(waitFor({}, 1))).toFixed(2)), 0.2);
+});
+
+test('installing costs what we say it does', () => {
+    const cost = (code: string) =>
+        [...charged(wrap(code))].reduce((sum, name) => sum + costOf(name), 1.6);
+
+    assert.equal(Number(cost(LOOK).toFixed(2)), 7.1);
+    assert.equal(Number(cost(INSTALL).toFixed(2)), 6.6);
 });
 
 test('watching costs what we say it does', () => {

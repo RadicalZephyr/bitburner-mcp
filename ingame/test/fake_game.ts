@@ -111,7 +111,12 @@ type Launch = (
 export interface Late {
     access: boolean;
     bitNode: number;
+    /** Stops `mcp.js`, like everything else. */
+    stopResident: () => void;
     companies: Record<string, number>;
+    mults: Record<string, number>;
+    /** What the game starts after an install. */
+    callback?: string;
     sourceFiles: [number, number][];
     installed: string[];
     waiting: string[];
@@ -151,6 +156,7 @@ function serverCalls(
                 money: (servers.home?.money ?? 0) + 0.4,
                 skills: { hacking: levels.hacking },
                 exp: { hacking: levels.xp },
+                mults: { ...late.mults },
             };
         },
         getHackingLevel: () => {
@@ -176,6 +182,16 @@ function serverCalls(
                     return purchased
                         ? [...late.installed, ...late.waiting]
                         : [...late.installed];
+                },
+                installAugmentations: (callback: string) => {
+                    access();
+                    if (late.waiting.length === 0) return false;
+                    late.installed.push(...late.waiting.splice(0));
+                    late.mults.hacking = 1.25;
+                    late.callback = callback;
+                    for (const [, other] of script.others) other.die();
+                    late.stopResident();
+                    return true;
                 },
                 getFactionRep: (name: string) => {
                     access();
@@ -336,7 +352,9 @@ export function fakeGame(
     const late: Late = {
         access: true,
         bitNode: 1,
+        stopResident: () => resident.die(),
         companies: {},
+        mults: { hacking: 1, strength: 1 },
         sourceFiles: [],
         installed: [],
         waiting: [],
@@ -441,7 +459,14 @@ export function fakeGame(
         getPlayer: () => {
             resident.enter();
             const factions = Object.keys(late.factions);
-            return { skills: {}, exp: { hacking: 0 }, money: 1, factions };
+            const { mults } = late;
+            return {
+                skills: {},
+                exp: { hacking: 0 },
+                money: 1,
+                factions,
+                mults: { ...mults },
+            };
         },
         ramOverride: (wanted = 0) => {
             resident.enter();

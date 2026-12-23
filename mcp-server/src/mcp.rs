@@ -19,6 +19,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 
+use crate::augment::{self, Install};
 use crate::catalog::{Catalog, RunsIn, Session, Tier};
 use crate::game::{CallError, Game, Kind};
 use crate::sync::{self, Sync};
@@ -265,6 +266,23 @@ impl ServerHandler for McpServer {
                     () = context.ct.cancelled() => Err(CallError::Cancelled),
                 };
                 answer.map_err(|err| err.to_string())
+            }
+            RunsIn::Both => {
+                if let Some(sync) = &self.sync {
+                    note = sync.run(&self.game).await;
+                }
+                let client = context.client_info().map(|client| client.name);
+                let args = Value::Object(args);
+                let install = Install {
+                    args: &args,
+                    ask: !self.session.install_unasked,
+                    app: permission::app_name(client.as_deref()),
+                    extra: entry.extra_time,
+                };
+                tokio::select! {
+                    answer = augment::install(&self.game, install) => answer,
+                    () = context.ct.cancelled() => Err(CallError::Cancelled.to_string()),
+                }
             }
             RunsIn::Daemon => self.run_here(&request.name, &args).await,
         };
