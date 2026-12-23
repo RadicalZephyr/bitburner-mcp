@@ -399,6 +399,47 @@
   },
   {
     "tier": "player",
+    "may_take_seconds": 1500,
+    "name": "stop_script",
+    "description": "Stop every copy of a script in the running Bitburner game, whatever its arguments, on home, on another server, or everywhere. With `after`, it first waits until that other script isn't running on home, and then stops this one at once, so it doesn't interrupt the other's work. If the time runs out first, it stops nothing, and `timeRanOut` says so. `stopped` is how many copies there were. If there were at most 5, `copies` has each one's server, `pid` and the last 10 lines of its log. This works even if home has no RAM left for another script.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The full path of the script, for example `hack.js`"
+        },
+        "host": {
+          "type": "string",
+          "description": "The server to stop it on. Home if you leave it out"
+        },
+        "everywhere": {
+          "type": "boolean",
+          "description": "Whether to stop it on every server, instead of on `host`"
+        },
+        "after": {
+          "type": "string",
+          "description": "The full path of a script on home that mustn't be running when this one is stopped"
+        },
+        "max_minutes": {
+          "type": "number",
+          "description": "How long to wait for `after` at most. 10 if you leave it out, and 25 is the limit"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Stop a script",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "player",
     "name": "run_code",
     "description": "Run JavaScript inside the running Bitburner game and return what it returns. Use it for something the player wants that no other tool does, and not to try things out. The code is the body of an async function with the Netscript API in scope as `ns`, and it runs as its own script on the home server. Returns `value`, which has to survive JSON, and `logs`, the lines the code printed with `ns.print`.\n\nAwait every `ns` call that returns a promise (`ns.sleep`, `ns.hack` and so on): making another `ns` call while one is pending kills the script. Never loop without an `await`, because that freezes the whole game and the player has to force it to restart. The code is stopped after 25 seconds, so for anything longer, use `write_file` and start the script with `ns.run`.\n\nThe script needs 1.6GB of free RAM plus the cost of each `ns` function it names, and early in the game home has only 8GB. The error says how much it needed.",
     "inputSchema": {

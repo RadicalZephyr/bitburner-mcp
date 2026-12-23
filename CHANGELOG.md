@@ -19,6 +19,8 @@ New players read this too, so it doesn't name what comes later in the game.
 - After an install, the game asks once whether the connection may start itself
   again next time.
 - `script_log` takes the names of scripts, and reads several at once.
+- `stop_script` stops a script, and can wait for another one to finish first. Like
+  running scripts, it needs your permission.
 - `servers` says how much of your home computer's RAM is free, and how much the
   connection uses.
 - The downloads for other apps are also [Agent Plugins](https://agent-plugins.org).

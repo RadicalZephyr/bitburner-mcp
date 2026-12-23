@@ -141,7 +141,8 @@ async fn the_model_knows_which_tools_make_the_game_ask() {
 
     for tool in list["result"]["tools"].as_array().expect("tools") {
         let description = tool["description"].as_str().expect("a description");
-        let asks = ["run_script", "run_code"].contains(&tool["name"].as_str().expect("a name"));
+        let asks = ["run_script", "stop_script", "run_code"]
+            .contains(&tool["name"].as_str().expect("a name"));
         assert_eq!(
             description.contains("a question will appear in the game"),
             asks,

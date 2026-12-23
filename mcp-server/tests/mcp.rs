@@ -226,5 +226,5 @@ fn each_tier_has_the_tools_it_promises() {
         ]
     );
     assert_eq!(names("writer"), ["write_file"]);
-    assert_eq!(names("player"), ["run_script", "run_code"]);
+    assert_eq!(names("player"), ["run_script", "stop_script", "run_code"]);
 }

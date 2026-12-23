@@ -13,6 +13,7 @@ import { createRunScript } from './run_script.ts';
 import { createScriptLog } from './script_log.ts';
 import { createScreen } from './screen.ts';
 import { createServers } from './servers.ts';
+import { createStopScript } from './stop_script.ts';
 import { createWaitUntil } from './wait_until.ts';
 import { createWatch } from './watch.ts';
 
@@ -45,6 +46,7 @@ export function gameTools(
         wait_until: createWaitUntil(runner),
         script_log: createScriptLog(ns, queue, runner, onDemand),
         run_script: createRunScript(ns, queue, scripts, files, runner),
+        stop_script: createStopScript(ns, queue, scripts, onDemand),
         run_code: createRunCode(runner),
         ask_permission: createAskPermission(ns, queue),
     };
