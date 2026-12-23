@@ -107,6 +107,17 @@ type Launch = (
     args: unknown[],
 ) => number | string;
 
+/** What `ns.singularity` knows. */
+export interface Late {
+    access: boolean;
+    installed: string[];
+    waiting: string[];
+    factions: Record<
+        string,
+        { reputation: number; favor?: number; sells?: string[] }
+    >;
+}
+
 /** The `ns` calls about servers and what runs on them. */
 function serverCalls(
     script: Process,
@@ -116,6 +127,7 @@ function serverCalls(
     launch: Launch,
     sources: Record<string, number>,
     levels: { hacking: number; xp: number },
+    late: Late,
 ) {
     const find = (name: string) => {
         script.enter();
@@ -147,6 +159,59 @@ function serverCalls(
             return { sinceInstall: {}, sinceStart: { ...sources } };
         },
         scan: (name: string) => find(name).next ?? [],
+        get singularity() {
+            // Any of them fails the same way without access.
+            const access = () => {
+                script.enter();
+                if (!late.access) {
+                    throw 'API ACCESS ERROR\n\nThis singularity function requires Source-File 4 to run.';
+                }
+            };
+            return {
+                getOwnedAugmentations: (purchased: boolean) => {
+                    access();
+                    return purchased
+                        ? [...late.installed, ...late.waiting]
+                        : [...late.installed];
+                },
+                getFactionRep: (name: string) => {
+                    access();
+                    return late.factions[name]?.reputation ?? 0;
+                },
+                getFactionFavor: (name: string) => {
+                    access();
+                    return late.factions[name]?.favor ?? 0;
+                },
+                getFactionFavorGain: () => {
+                    access();
+                    return 10.55;
+                },
+                getCurrentWork: () => {
+                    access();
+                    return { type: 'CRIME' };
+                },
+                getAugmentationsFromFaction: (name: string) => {
+                    access();
+                    return late.factions[name]?.sells ?? [];
+                },
+                getAugmentationPrice: (name: string) => {
+                    access();
+                    return name.length * 100;
+                },
+                getAugmentationRepReq: () => {
+                    access();
+                    return 500.4;
+                },
+                getAugmentationPrereq: (name: string) => {
+                    access();
+                    return name === 'BitWire II' ? ['BitWire'] : [];
+                },
+                getAugmentationStats: () => {
+                    access();
+                    return { hacking: 1.05, strength: 1 };
+                },
+            };
+        },
         hasRootAccess: (name: string) => Boolean(find(name)),
         getServerMoneyAvailable: (name: string) =>
             number(name, (servers[name]?.money ?? 0) + 0.4),
@@ -254,6 +319,12 @@ export function fakeGame(
     /** Money by where it came from. */
     const sources: Record<string, number> = {};
     const levels = { hacking: 10, xp: 0 };
+    const late: Late = {
+        access: true,
+        installed: [],
+        waiting: [],
+        factions: {},
+    };
     /** Can change, like when the player kills something. */
     const free = { gb: freeGb };
     const claims: number[] = [];
@@ -301,6 +372,7 @@ export function fakeGame(
                         launch,
                         sources,
                         levels,
+                        late,
                     ),
                 }),
             )
@@ -316,6 +388,7 @@ export function fakeGame(
         launch,
         sources,
         levels,
+        late,
     );
     /** The same calls, but `mcp.js` has to have paid for them. */
     const paid = Object.fromEntries(
@@ -350,7 +423,8 @@ export function fakeGame(
         },
         getPlayer: () => {
             resident.enter();
-            return { skills: {}, exp: { hacking: 0 }, money: 1 };
+            const factions = Object.keys(late.factions);
+            return { skills: {}, exp: { hacking: 0 }, money: 1, factions };
         },
         ramOverride: (wanted = 0) => {
             resident.enter();
@@ -405,6 +479,7 @@ export function fakeGame(
         started,
         sources,
         levels,
+        late,
         free,
     };
 }

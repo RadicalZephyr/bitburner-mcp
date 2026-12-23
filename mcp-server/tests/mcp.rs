@@ -21,6 +21,10 @@ fn catalog(tiers: &[&str]) -> Value {
             if tool.get("needs").is_some() {
                 return None;
             }
+            // Nor are they for the late game.
+            tool["inputSchema"]["properties"]
+                .as_object_mut()?
+                .retain(|_, property| property.get("needs").is_none());
             let tier = tool.as_object_mut()?.remove("tier")?;
             tiers.contains(&tier.as_str()?).then_some(tool)
         })

@@ -8,6 +8,11 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ## [Unreleased]
 
+### Added
+
+- With the option for experienced players, `factions` shows how you stand with
+  them and what they sell, and `wait_until` can wait for reputation.
+
 ### Changed
 
 - `bitburner-mcp restart` no longer cuts off a call that can change your game, and

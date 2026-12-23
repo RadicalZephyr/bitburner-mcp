@@ -1,5 +1,6 @@
 import type { Tool } from '../connection.ts';
 import type { Runner } from '../runner.ts';
+import { explain } from './factions.ts';
 
 const DEFAULT_MINUTES = 10;
 /** `may_take_seconds` in `tools.json` has to be the same. */
@@ -13,6 +14,8 @@ export interface Conditions {
     money_above?: number;
     security_below?: number;
     pid_ends?: number;
+    faction?: string;
+    reputation_above?: number;
 }
 
 /**
@@ -33,8 +36,13 @@ export function createWaitUntil(runner: Runner): Tool {
                 '`host` goes with `money_above` or `security_below`, and they need it.',
             );
         }
+        const aboutFaction = until.faction !== undefined;
+        if (aboutFaction !== (until.reputation_above !== undefined)) {
+            throw new Error('`faction` and `reputation_above` go together.');
+        }
         if (
             !aboutHost
+            && !aboutFaction
             && until.cash_above === undefined
             && until.hacking_above === undefined
             && until.pid_ends === undefined
@@ -44,12 +52,16 @@ export function createWaitUntil(runner: Runner): Tool {
 
         const minutes = Number(args.max_minutes ?? DEFAULT_MINUTES);
         const seconds = Math.min(Math.max(minutes, 0), MAX_MINUTES) * 60;
-        const { value } = await runner(
-            'mcp/wait_until.js',
-            waitFor(until, seconds),
-            { extraMs: seconds * 1000, signal },
-        );
-        return value;
+        try {
+            const { value } = await runner(
+                'mcp/wait_until.js',
+                waitFor(until, seconds),
+                { extraMs: seconds * 1000, signal },
+            );
+            return value;
+        } catch (thrown) {
+            throw aboutFaction ? new Error(explain(thrown)) : thrown;
+        }
     };
 }
 
@@ -61,6 +73,13 @@ export function createWaitUntil(runner: Runner): Tool {
  * @returns Code for the runner
  */
 export function waitFor(until: Conditions, seconds: number): string {
+    // Only if it's asked for, because naming that function costs a lot.
+    const reputation =
+        until.faction === undefined
+            ? ''
+            : `
+    now.reputation = Math.round(ns.singularity.getFactionRep(until.faction));
+    check('reputation_above', (wanted) => now.reputation >= wanted);`;
     return `
 const until = ${JSON.stringify(until)};
 const { host, pid_ends: pid } = until;
@@ -88,7 +107,7 @@ for (;;) {
         now.security = Number(ns.getServerSecurityLevel(host).toFixed(2));
         check('security_below', (wanted) => now.security <= wanted);
     }
-    check('pid_ends', () => !ns.isRunning(pid));
+    check('pid_ends', () => !ns.isRunning(pid));${reputation}
     const waited = (Date.now() - began) / 1000;
     if (happened.length > 0 || waited >= ${seconds}) {
         return { happened, waitedSeconds: Math.round(waited), now };

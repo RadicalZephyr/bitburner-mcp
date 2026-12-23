@@ -40,7 +40,8 @@ and `writer` or `player` as the `--tier`.
 
 ### --late-game
 
-Includes all of the game's docs. For people who've played it before.
+Includes all of the game's docs, and what the tools can do later in the game. For
+people who've played it before.
 
 ### --version
 

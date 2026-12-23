@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Error, Result, bail, ensure};
@@ -118,12 +119,24 @@ pub(crate) enum RunsIn {
     Daemon,
 }
 
-/// What a session has to have before a tool exists for it.
+/// What a session has to have before a tool, or one of its arguments, exists
+/// for it.
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Needs {
     /// And no sync, which does the same without being asked.
     ScriptsFolder,
+    /// It names things that new players shouldn't hear about.
+    LateGame,
+}
+
+impl Needs {
+    fn met_by(&self, session: &Session) -> bool {
+        match self {
+            Self::ScriptsFolder => session.scripts.is_some() && !session.sync,
+            Self::LateGame => session.late_game,
+        }
+    }
 }
 
 /// One entry in `tools.json`: an MCP tool definition and what we add to it.
@@ -260,12 +273,11 @@ impl Catalog {
             {
                 description.to_mut().insert_str(0, permission::NOTICE);
             }
+            keep_usable_arguments(Arc::make_mut(&mut tool.input_schema), session)
+                .with_context(|| format!("the arguments of {}", tool.name))?;
             let input = InputSchema::new(&tool.input_schema)
                 .with_context(|| format!("the inputSchema of {}", tool.name))?;
-            let usable = match definition.needs {
-                None => true,
-                Some(Needs::ScriptsFolder) => session.scripts.is_some() && !session.sync,
-            };
+            let usable = definition.needs.is_none_or(|needs| needs.met_by(session));
             if definition.tier <= highest && usable {
                 let only_reads = tool
                     .annotations
@@ -291,6 +303,29 @@ impl Catalog {
     pub(crate) fn get(&self, name: &str) -> Option<&Entry> {
         self.0.iter().find(|entry| entry.tool.name == name)
     }
+}
+
+/// Take out the arguments this session has no use for, and our `needs` from the
+/// others, because clients don't know that.
+fn keep_usable_arguments(schema: &mut JsonObject, session: &Session) -> Result<()> {
+    let Some(Value::Object(properties)) = schema.get_mut("properties") else {
+        return Ok(());
+    };
+    let mut hidden = Vec::new();
+    for (name, property) in properties.iter_mut() {
+        let needs = property
+            .as_object_mut()
+            .and_then(|property| property.remove("needs"));
+        if let Some(needs) = needs
+            && !serde_json::from_value::<Needs>(needs)?.met_by(session)
+        {
+            hidden.push(name.clone());
+        }
+    }
+    for name in hidden {
+        properties.remove(&name);
+    }
+    Ok(())
 }
 
 impl Entry {

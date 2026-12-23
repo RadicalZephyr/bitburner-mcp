@@ -6,6 +6,7 @@ import type { Queue } from '../queue.ts';
 import { createRunner } from '../runner.ts';
 import type { Scripts } from '../scripts.ts';
 import { createAskPermission } from './ask_permission.ts';
+import { createFactions } from './factions.ts';
 import { createFileTools } from './files.ts';
 import { player } from './player.ts';
 import { createRunCode } from './run_code.ts';
@@ -42,6 +43,7 @@ export function gameTools(
         ...createFileTools(ns, queue, files),
         screen: createScreen(),
         servers: createServers(ns, queue, runner, onDemand),
+        factions: createFactions(ns, queue, runner),
         watch: createWatch(runner),
         wait_until: createWaitUntil(runner),
         script_log: createScriptLog(ns, queue, runner, onDemand),

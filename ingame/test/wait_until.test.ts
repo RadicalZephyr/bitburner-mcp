@@ -123,3 +123,30 @@ test('stops the script when the call is cancelled', async () => {
     await assert.rejects(wait({ cash_above: 1e9 }, cancel.signal), /cancelled/);
     assert.equal(game.scripts.size, 1);
 });
+
+test('waits for reputation with a faction', async () => {
+    const { game, wait } = start();
+    game.late.factions.CyberSec = { reputation: 10 };
+    setTimeout(() => (game.late.factions.CyberSec!.reputation = 100.4), 100);
+
+    const { happened, now } = await wait({
+        faction: 'CyberSec',
+        reputation_above: 100,
+    });
+
+    assert.deepEqual(happened, ['reputation_above']);
+    assert.equal(now.reputation, 100);
+});
+
+test('wants a faction and its reputation together, and access', async () => {
+    const { game, wait } = start();
+
+    for (const args of [{ faction: 'CyberSec' }, { reputation_above: 1 }]) {
+        await assert.rejects(wait(args), /go together/);
+    }
+    game.late.access = false;
+    await assert.rejects(
+        wait({ faction: 'CyberSec', reputation_above: 1 }),
+        /only lets scripts see this in BitNode 4.*`screen`/s,
+    );
+});

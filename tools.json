@@ -127,6 +127,34 @@
   },
   {
     "tier": "analyst",
+    "needs": "late_game",
+    "name": "factions",
+    "description": "See how the player stands with factions in the running Bitburner game: reputation, favor, and `favorAfterInstall`, which it would be after installing augmentations now. Also returns what they're working on and the augmentations that are bought and waiting to be installed, each with how many times. With `augmentations`, it lists what those factions sell that the player doesn't have yet, the most expensive first: price now, reputation it takes, `needsFirst` with prerequisites they don't have, and effects as factors, so 1.1 is 10% more. The game only allows this in BitNode 4 or with Source-File 4. It starts a script on home that needs about 10GB of free RAM for a moment, or 22GB with `augmentations`. Outside BitNode 4 that's 16 times as much with level 1 of Source-File 4, and 4 times with level 2.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of factions, for example `CyberSec`. The ones the player has joined if you leave it out"
+        },
+        "augmentations": {
+          "type": "boolean",
+          "description": "Whether to list the augmentations they sell"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Factions and augmentations",
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "tier": "analyst",
     "may_take_seconds": 300,
     "name": "watch",
     "description": "Watch the running Bitburner game for a while, to see how things change or how much money comes in. It takes `seconds` to answer, and some clients move a call that takes more than about two minutes to the background, so stay under that if you need the answer before doing anything else. Returns a table with the player's cash and hacking level, and the money and security of each server in `hosts`, at every sample. `income` has what was made (or spent, if it's negative) in that time, by source, so spending doesn't hide earnings, and `hackingXp` the hacking XP that was gained. This runs a script on home that needs 3.35GB of free RAM until it's done.",
@@ -186,6 +214,16 @@
         "pid_ends": {
           "type": "number",
           "description": "The script with this pid has ended"
+        },
+        "faction": {
+          "type": "string",
+          "needs": "late_game",
+          "description": "The faction that `reputation_above` is about. Like the `factions` tool, this only works in BitNode 4 or with Source-File 4. It needs 1GB more, or up to 16GB outside BitNode 4"
+        },
+        "reputation_above": {
+          "type": "number",
+          "needs": "late_game",
+          "description": "The player has at least this much reputation with `faction`"
         },
         "max_minutes": {
           "type": "number",

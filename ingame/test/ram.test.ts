@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import ts from 'typescript';
 import { wrap } from '../src/runner.ts';
 import { statusOf } from '../src/script_status.ts';
+import { soldBy, standingWith } from '../src/tools/factions.ts';
 import { prepare, start } from '../src/tools/run_script.ts';
 import {
     APART,
@@ -124,6 +125,16 @@ test('no step of starting a script needs more than 3GB', () => {
         'getRecentScripts', // 0.2
         'isRunning', // 0.1
     ]);
+});
+
+test('looking at factions costs what we say it does', () => {
+    const cost = (code: string) =>
+        [...charged(wrap(code))].reduce((sum, name) => sum + costOf(name), 1.6);
+
+    assert.equal(Number(cost(standingWith(['x'])).toFixed(2)), 9.85);
+    assert.equal(Number(cost(soldBy(['x'], [])).toFixed(2)), 21.6);
+    const wait = cost(waitFor({ faction: 'x', reputation_above: 1 }, 1));
+    assert.equal(Number((wait - cost(waitFor({}, 1))).toFixed(2)), 1);
 });
 
 test('watching costs what we say it does', () => {

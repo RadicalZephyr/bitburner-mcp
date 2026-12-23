@@ -91,6 +91,37 @@ async fn the_guide_works_without_a_game() {
     assert_eq!(read(&mut client, "/basic/ram.md").await, page);
 }
 
+/// The tool `factions`, and the arguments of `wait_until` that go with it.
+#[tokio::test]
+async fn only_the_late_game_can_ask_about_factions() {
+    for late_game in [false, true] {
+        let (_daemon, mut client) = start(Tier::Analyst, late_game).await;
+
+        let list = client.request("tools/list", json!({"_meta": meta()})).await;
+        let tools = list["result"]["tools"].as_array().expect("tools").clone();
+        let find = |name: &str| tools.iter().find(|tool| tool["name"] == name);
+        let wait_until = find("wait_until").expect("wait_until");
+        let arguments = wait_until["inputSchema"]["properties"]
+            .as_object()
+            .expect("properties");
+
+        assert_eq!(find("factions").is_some(), late_game);
+        for name in ["faction", "reputation_above"] {
+            assert_eq!(arguments.contains_key(name), late_game, "{name}");
+        }
+        // That's for us, and not part of JSON Schema.
+        assert!(!list.to_string().contains("\"needs\""));
+
+        // Refused like any argument that doesn't exist, without asking the game.
+        if !late_game {
+            let args = json!({"faction": "CyberSec", "reputation_above": 1});
+            let refused = client.call("wait_until", args).await;
+            let refused = error_text(&refused);
+            assert!(refused.contains("There is no argument"), "{refused}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_late_page_looks_like_a_typo() {
     for tier in TIERS {

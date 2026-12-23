@@ -54,7 +54,7 @@ export async function startGame(port, work, save) {
     );
     // One from an earlier run can still be there, with another build.
     execFileSync(SERVER, ['restart', '--force'], { env: { ...process.env, ...env } });
-    const setup = await connect(['--tier', 'player'], env);
+    const setup = await connect(['--tier', 'player', '--late-game'], env);
     let close = async () => {};
     const stop = async () => {
         setup.close();

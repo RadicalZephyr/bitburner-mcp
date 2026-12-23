@@ -66,6 +66,17 @@ checks what the `screen` tool says about each. It doesn't use a model, so it
 costs nothing. Run it after changing the tool, and when the game has a new
 version, because the tool depends on how the page is built.
 
+## Checking factions
+
+`node playtest/factions.mjs` checks the `factions` tool and waiting for
+reputation, without a model. It needs a save from BitNode 4. With a second one
+from outside it and without Source-File 4, it also checks what the tools say
+there:
+
+```bash
+node playtest/factions.mjs BITNODE-4.json.gz OTHER.json.gz
+```
+
 ## Checking the bridge
 
 `node playtest/bridge.mjs` checks what's left on the page when the game stops
