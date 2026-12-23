@@ -8,6 +8,8 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ## [Unreleased]
 
+## [0.1.0-rc.3] - 2026-12-22
+
 ### Added
 
 - Claude can see what's on your screen in the game: the open page, boxes, the
@@ -83,6 +85,7 @@ The first release candidate.
   copy a folder into the game.
 - The script in the game updates itself.
 
-[Unreleased]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.2...HEAD
+[Unreleased]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.3...HEAD
+[0.1.0-rc.3]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.2...v0.1.0-rc.3
 [0.1.0-rc.2]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.1...v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/RadicalZephyr/bitburner-mcp/releases/tag/v0.1.0-rc.1
