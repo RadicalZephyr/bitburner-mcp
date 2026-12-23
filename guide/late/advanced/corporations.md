@@ -34,6 +34,7 @@ The documentation is a bit long and intimidating at first glance, but you don't 
   - Handle low storage space
 - [Division raw production](advanced/corporation/division-raw-production)
   - Definition
+  - Production scaling due to insufficient storage space
   - Formula
 - [Office](advanced/corporation/office)
   - Basic information

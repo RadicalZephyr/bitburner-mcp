@@ -23,6 +23,7 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ### Changed
 
+- The guide has the docs of Bitburner 3.0.2, with better help for a frozen game.
 - `bitburner-mcp restart` no longer cuts off a call that can change your game, and
   no longer waits for calls that only watch it.
 

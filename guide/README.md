@@ -10,7 +10,8 @@ game is closed.
   pages don't exist, and asking for one gets the same answer as a typo.
 
 All of it is copied from the game's own docs, except `early/about/`, which is
-ours. `VERSION` says which release. To refresh it, check out the release in
+ours. `VERSION` says which release. It can be ahead of the Steam version, so look
+at what a refresh changes: nothing in it may need a newer game than people have. To refresh it, check out the release in
 `../bitburner-src` and run this from the root:
 
 ```bash
