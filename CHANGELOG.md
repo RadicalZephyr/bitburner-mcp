@@ -8,6 +8,8 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ## [Unreleased]
 
+## [0.1.0-rc.4] - 2026-12-22
+
 ### Added
 
 - For experienced players, `factions` shows how you stand with them and what they
@@ -105,7 +107,8 @@ The first release candidate.
   copy a folder into the game.
 - The script in the game updates itself.
 
-[Unreleased]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.3...HEAD
+[Unreleased]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.4...HEAD
+[0.1.0-rc.4]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.3...v0.1.0-rc.4
 [0.1.0-rc.3]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.2...v0.1.0-rc.3
 [0.1.0-rc.2]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.1...v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/RadicalZephyr/bitburner-mcp/releases/tag/v0.1.0-rc.1
