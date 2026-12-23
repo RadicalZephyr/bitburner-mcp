@@ -164,7 +164,9 @@ For a release:
 
 1. Change the version in `mcp-server/Cargo.toml` and `ingame/package.json`
    together, and run `cargo check` and `npm install` so the lock files follow.
-   A test fails if the two differ.
+   A test fails if the two differ. In `CHANGELOG.md`, rename `[Unreleased]` to
+   the version with today's date, add an empty `[Unreleased]` above it, and
+   update the links at the end.
 2. Push that to `main` and wait for CI.
 3. Push a tag with the same version, like `v0.1.0-rc.1`. CI drafts a release
    with the extension attached, as a pre-release if there's a `-` in it.
@@ -174,6 +176,11 @@ For a release:
 The macOS build is tested but isn't in the extension, because nobody has tried
 it there yet. A release doesn't wait for its tests either, because GitHub can
 take a long time to find a Mac. Look at them before you publish the draft.
+
+When a change matters to people who use this, add it to `[Unreleased]` in
+`CHANGELOG.md` in the same commit. The release notes have that version's section,
+and new players read those, so write for them: no internals, and nothing that
+gives away what comes later in the game.
 
 When you add or change a command line option, change `OPTIONS.md` with it.
 `--help` prints that file, and it comes with the extension.
