@@ -203,7 +203,7 @@
   {
     "tier": "analyst",
     "name": "script_log",
-    "description": "Read what scripts in the running Bitburner game have written to their logs. Give their `paths`, to see how several are doing in one call, or the `pid` of one, which `servers` lists. With `paths`, it's about the newest copy of each on `host`, and `copies` says if more are running. Works for scripts that are running, and for ones that ended recently, unless they were started as temporary. Without a `log`, the game doesn't know that script. The log has what the script wrote with `ns.print`, and by default what each `ns` call did. Text from `ns.tprint` only goes to the terminal.",
+    "description": "Read what scripts in the running Bitburner game have written to their logs. Give their `paths`, to see how several are doing in one call, or the `pid` of one, which `servers` lists. With `paths`, it's about the newest copy of each on `host`, and `copies` says if more are running. Works for scripts that are running, and for ones that ended recently, unless they were started as temporary. Without a `log`, the game doesn't know that script. The log has what the script wrote with `ns.print`, and by default what each `ns` call did. If a script crashed, the end of its log or `error` says why, and `ending` is there when we can't tell how it ended. The player finds all errors, also ones they closed, on the Active Scripts page in the Recent Errors tab: once that's open, `screen` reads them. Text from `ns.tprint` only goes to the terminal.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -355,7 +355,7 @@
   {
     "tier": "player",
     "name": "run_script",
-    "description": "Start a script from the player's home server in Bitburner, on home or on another server. For another server it copies the script there first. It watches the script for a moment and returns its `pid`, whether it's still running, and the last lines of its log, which is what it wrote with `ns.print` (text from `ns.tprint` only goes to the terminal). `stopped` has the copies that `replace` stopped, each with its `pid` and the last 10 lines of its log, and `otherCopies` the pids of copies that are still running there. If it doesn't start, the error says why.",
+    "description": "Start a script from the player's home server in Bitburner, on home or on another server. For another server it copies the script there first. It watches the script for a moment and returns its `pid`, whether it's still running, and the last lines of its log, which is what it wrote with `ns.print` (text from `ns.tprint` only goes to the terminal). `stopped` has the copies that `replace` stopped, each with its `pid` and the last 10 lines of its log, and `otherCopies` the pids of copies that are still running there. If it doesn't start, the error says why. If it crashes, the end of the log or `error` does, and `ending` is there when we can't tell how it ended. The player finds all errors, also ones they closed, on the Active Scripts page in the Recent Errors tab: once that's open, `screen` reads them.",
     "inputSchema": {
       "type": "object",
       "properties": {

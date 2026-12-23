@@ -14,7 +14,8 @@ function start(freeGb = 100) {
     const onDemand = createOnDemand(ns);
     const scripts = createScripts(ns, onDemand);
     const runner = createRunner(ns, queue, scripts, 2000);
-    const tool = createScriptLog(ns, queue, runner, onDemand);
+    const howItEnded = async (pid: number) => ({ error: `about ${pid}` });
+    const tool = createScriptLog(ns, queue, runner, onDemand, howItEnded);
     /** Start a script, and give it time to print. */
     const launch = async (body: string, name = 'x.js') => {
         const code = `export async function main(ns) { ${body} }`;
@@ -52,6 +53,7 @@ test('reads a script that has ended', async () => {
     assert.deepEqual(await log({ pid, lines: 1 }), {
         running: false,
         log: ['line 60'],
+        error: `about ${pid}`,
     });
 });
 
@@ -61,7 +63,11 @@ test('tells a quiet script from one that is not there', async () => {
     const ended = await launch('');
 
     assert.deepEqual(await log({ pid: quiet }), { running: true, log: [] });
-    assert.deepEqual(await log({ pid: ended }), { running: false, log: [] });
+    assert.deepEqual(await log({ pid: ended }), {
+        running: false,
+        log: [],
+        error: `about ${ended}`,
+    });
     await assert.rejects(
         log({ pid: 999 }),
         /doesn't know a script with pid 999/,
@@ -91,6 +97,7 @@ test('finds scripts by path, running or not', async () => {
                 pid: ended,
                 args: [],
                 log: ['done'],
+                error: `about ${ended}`,
             },
             { path: 'never.js', running: false },
         ],

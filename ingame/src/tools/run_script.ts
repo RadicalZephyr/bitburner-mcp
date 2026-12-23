@@ -1,5 +1,6 @@
 import type { NS } from '@ns';
 import type { Tool } from '../connection.ts';
+import { createHowItEnded, type HowItEnded } from '../ending.ts';
 import { OURS, type Files } from '../files.ts';
 import type { Queue } from '../queue.ts';
 import type { Runner } from '../runner.ts';
@@ -36,6 +37,7 @@ const LAST_LINES = 10;
  * @param scripts - Starts and kills scripts
  * @param files - Looks at files on home
  * @param runner - Runs code as a script
+ * @param howItEnded - Finds out why a script crashed
  * @returns The tool
  */
 export function createRunScript(
@@ -44,6 +46,7 @@ export function createRunScript(
     scripts: Scripts,
     files: Files,
     runner: Runner,
+    howItEnded: HowItEnded = createHowItEnded(),
 ): Tool {
     return async (given) => {
         const host = String(given.host ?? 'home');
@@ -107,7 +110,8 @@ export function createRunScript(
         try {
             const { value } = await runner(STEP, statusOf(pid, wait, LINES));
             const { running, log } = value as Status;
-            return { ...result, running, log };
+            const more = running ? {} : await howItEnded(pid, log);
+            return { ...result, running, log, ...more };
         } catch (thrown) {
             // It did start, and that mustn't get lost.
             const problem = (thrown as Error).message;

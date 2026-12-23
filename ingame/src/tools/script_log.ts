@@ -1,12 +1,13 @@
 import type { NS } from '@ns';
 import type { Tool } from '../connection.ts';
+import { createHowItEnded, type Ending, type HowItEnded } from '../ending.ts';
 import type { OnDemand } from '../on_demand.ts';
 import type { Queue } from '../queue.ts';
 import type { Runner } from '../runner.ts';
 import { LINES, statusOf, type Status } from '../script_status.ts';
 
 /** What we say about a script that was asked for by its path. */
-interface Named extends Status {
+interface Named extends Status, Ending {
     path: string;
     pid?: number;
     args?: unknown[];
@@ -25,6 +26,7 @@ const leftOut =
  * @param queue - The one queue for `ns` calls
  * @param runner - Runs code as a script
  * @param onDemand - The `ns` functions that cost extra
+ * @param howItEnded - Finds out why a script crashed
  * @returns The tool
  */
 export function createScriptLog(
@@ -32,8 +34,9 @@ export function createScriptLog(
     queue: Queue,
     runner: Runner,
     onDemand: OnDemand,
+    howItEnded: HowItEnded = createHowItEnded(),
 ): Tool {
-    async function byPid(pid: number, lines: number): Promise<Status> {
+    async function byPid(pid: number, lines: number): Promise<Status & Ending> {
         // This costs nothing, but only a running script has a log this way.
         const log = await queue(() => ns.getScriptLogs(pid));
         if (log.length > 0) return { running: true, log: log.slice(-lines) };
@@ -49,7 +52,8 @@ export function createScriptLog(
                 `The game doesn't know a script with pid ${pid}. Of those that ended, it only remembers the last 50 or so, and none that were started as temporary.`,
             );
         }
-        return status;
+        if (status.running) return status;
+        return { ...status, ...(await howItEnded(pid, status.log)) };
     }
 
     async function byPath(
@@ -57,7 +61,7 @@ export function createScriptLog(
         host: string,
         lines: number,
     ): Promise<Named[]> {
-        return queue(() => {
+        const found = await queue(() => {
             const all = onDemand.use('ps')(host);
             const isThere = (path: string) =>
                 all.some(({ filename }) => filename === path);
@@ -98,6 +102,16 @@ export function createScriptLog(
                 };
             });
         });
+        return Promise.all(
+            found.map(async (script) =>
+                script.running || script.pid === undefined
+                    ? script
+                    : {
+                          ...script,
+                          ...(await howItEnded(script.pid, script.log)),
+                      },
+            ),
+        );
     }
 
     return async (args) => {

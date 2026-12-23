@@ -19,6 +19,7 @@ interface Result {
     pid: number;
     running: boolean;
     log: string[];
+    error?: string;
     stopped: { pid: number; log: string[] }[];
     otherCopies: number[];
 }
@@ -35,7 +36,8 @@ function start() {
     const scripts = createScripts(ns, onDemand);
     const runner = createRunner(ns, queue, scripts, 2000);
     const files = createFiles(scripts, onDemand);
-    const tool = createRunScript(ns, queue, scripts, files, runner);
+    const howItEnded = async (pid: number) => ({ error: `about ${pid}` });
+    const tool = createRunScript(ns, queue, scripts, files, runner, howItEnded);
     game.files.set('stays.js', STAYS);
     game.files.set('ends.js', ENDS);
     const run = async (args: object) =>
@@ -204,4 +206,12 @@ test("never touches the MCP server's own scripts", async () => {
         /MCP server's own files/,
     );
     assert.equal(game.resident.dead, false);
+});
+
+test('says how a script ended, but only once it has', async () => {
+    const { run } = start();
+
+    const ended = await run({ path: 'ends.js' });
+    assert.equal(ended.error, `about ${ended.pid}`);
+    assert.equal((await run({ path: 'stays.js' })).error, undefined);
 });

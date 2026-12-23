@@ -36,6 +36,7 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ### Fixed
 
+- Claude finds out why a script crashed, also when the script turned off its log.
 - On Windows, updating the extension failed with `EPERM: operation not
   permitted` while the old version was running. For the update to this version
   you still have to turn the extension off first.
