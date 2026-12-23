@@ -155,6 +155,7 @@ async fn a_disconnect_fails_the_call_in_flight() {
 
     let error = error_text(&client.receive().await);
     assert!(error.contains("may or may not have finished"), "{error}");
+    assert!(error.contains("only reads or watches"), "{error}");
 }
 
 #[tokio::test]

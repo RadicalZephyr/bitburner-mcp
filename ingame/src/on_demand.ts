@@ -14,6 +14,7 @@ export const COSTS = new Map<Name, number>([
     ['getScriptRam', 0.1],
     ['scan', 0.2],
     ['ps', 0.2],
+    ['getRecentScripts', 0.2],
     ['hasRootAccess', 0.05],
     ['getServerMoneyAvailable', 0.1],
     ['getServerMaxMoney', 0.1],
@@ -33,6 +34,7 @@ export type Name =
     | 'getScriptRam'
     | 'scan'
     | 'ps'
+    | 'getRecentScripts'
     | 'hasRootAccess'
     | 'getServerMoneyAvailable'
     | 'getServerMaxMoney'

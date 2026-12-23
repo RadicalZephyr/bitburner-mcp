@@ -140,7 +140,8 @@ impl fmt::Display for CallError {
             Self::Dropped { tool } => write!(
                 f,
                 "The game disconnected while running `{tool}`, which may or may not have finished. \
-                 Tell the player, and don't run it again unless they ask."
+                 If it only reads or watches, run it again once the game is back. If it can change \
+                 something, tell the player, and don't run it again unless they ask."
             ),
             Self::TimedOut { tool, after } => write!(
                 f,

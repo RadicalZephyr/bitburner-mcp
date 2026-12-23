@@ -37,7 +37,9 @@ const RETRY: Duration = Duration::from_millis(50);
 const MAX_REPLACED: usize = 3;
 
 const RESTARTED: &str = "The MCP server restarted while this was running, so it may or may not \
-                         have finished. Tell the player, and don't run it again unless they ask.";
+                         have finished. If it only reads or watches, run it again now. If it can \
+                         change something, tell the player, and don't run it again unless they \
+                         ask.";
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 

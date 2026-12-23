@@ -7,18 +7,19 @@ import { createScripts } from '../src/scripts.ts';
 import { createScriptLog } from '../src/tools/script_log.ts';
 import { fakeGame } from './fake_game.ts';
 
-function start() {
-    const game = fakeGame();
+function start(freeGb = 100) {
+    const game = fakeGame(freeGb, 'mcp/mcp.js', [], { home: { next: [] } });
     const { ns } = game;
     const queue = createQueue();
-    const scripts = createScripts(ns, createOnDemand(ns));
+    const onDemand = createOnDemand(ns);
+    const scripts = createScripts(ns, onDemand);
     const runner = createRunner(ns, queue, scripts, 2000);
-    const tool = createScriptLog(ns, queue, runner);
+    const tool = createScriptLog(ns, queue, runner, onDemand);
     /** Start a script, and give it time to print. */
-    const launch = async (body: string) => {
+    const launch = async (body: string, name = 'x.js') => {
         const code = `export async function main(ns) { ${body} }`;
-        game.files.set('x.js', code);
-        const pid = await queue(() => scripts.start('x.js', []));
+        game.files.set(name, code);
+        const pid = await queue(() => scripts.start(name, []));
         await new Promise((resolve) => setTimeout(resolve, 20));
         return pid;
     };
@@ -65,4 +66,67 @@ test('tells a quiet script from one that is not there', async () => {
         log({ pid: 999 }),
         /doesn't know a script with pid 999/,
     );
+});
+
+test('finds scripts by path, running or not', async () => {
+    const { launch, log } = start();
+    await launch(`ns.print('old'); await ns.sleep(1e6);`);
+    const pid = await launch(`${PRINTS} await ns.sleep(1e6);`);
+    const ended = await launch(`ns.print('done');`, 'y.js');
+
+    assert.deepEqual(
+        await log({ paths: ['x.js', 'y.js', 'never.js'], lines: 1 }),
+        [
+            {
+                path: 'x.js',
+                running: true,
+                pid,
+                args: [],
+                copies: 2,
+                log: ['line 60'],
+            },
+            {
+                path: 'y.js',
+                running: false,
+                pid: ended,
+                args: [],
+                log: ['done'],
+            },
+            { path: 'never.js', running: false },
+        ],
+    );
+});
+
+test('finds running scripts without starting one of our own', async () => {
+    const { game, launch, log } = start();
+    await launch('await ns.sleep(1e6);');
+    const before = game.started.length;
+
+    const [quiet] = (await log({ paths: ['x.js'] })) as { log: string[] }[];
+
+    assert.deepEqual(quiet?.log, []);
+    assert.equal(game.started.length, before);
+});
+
+test('still reads running scripts when home is full', async () => {
+    const { game, launch, log } = start();
+    await launch(`ns.print('here'); await ns.sleep(1e6);`);
+    await log({ paths: ['x.js'] });
+    game.free.gb = 0;
+
+    const [here, gone] = (await log({ paths: ['x.js', 'gone.js'] })) as {
+        log?: string[];
+        leftOut?: string;
+    }[];
+
+    assert.deepEqual(here?.log, ['here']);
+    assert.match(gone?.leftOut ?? '', /no free RAM/);
+});
+
+test('wants either paths or a pid', async () => {
+    const { log } = start();
+
+    for (const args of [{}, { paths: [] }, { pid: 1, paths: ['x.js'] }]) {
+        await assert.rejects(log(args), /either `paths` or a `pid`/);
+    }
 });

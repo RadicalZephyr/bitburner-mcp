@@ -181,7 +181,13 @@ function serverCalls(
             script.enter();
             return [...script.others]
                 .filter(([, { dead }]) => dead)
-                .map(([id, { logs }]) => ({ pid: id, logs }));
+                .map(([id, { file, host, args, logs }]) => ({
+                    pid: id,
+                    filename: file,
+                    server: host,
+                    args,
+                    logs,
+                }));
         },
         scp: (files: string[], to: string, from: string) => {
             if (find(to).locked) {

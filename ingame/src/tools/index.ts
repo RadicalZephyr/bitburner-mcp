@@ -43,7 +43,7 @@ export function gameTools(
         servers: createServers(ns, queue, runner, onDemand),
         watch: createWatch(runner),
         wait_until: createWaitUntil(runner),
-        script_log: createScriptLog(ns, queue, runner),
+        script_log: createScriptLog(ns, queue, runner, onDemand),
         run_script: createRunScript(ns, queue, scripts, files, runner),
         run_code: createRunCode(runner),
         ask_permission: createAskPermission(ns, queue),
