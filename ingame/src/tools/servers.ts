@@ -152,6 +152,13 @@ const list = (host) => {
 export function detailsOf(hosts: string[]): Look {
     const code = `${ASK}${LIST}
 const round = (number) => Math.round(number * 100) / 100;
+const seconds = (ms) => Math.round(ms / 100) / 10;
+// How long each takes as things are now. Without money there's nothing to hack.
+const times = (host) => ask(() => ns.getServerMaxMoney(host)) > 0 ? {
+    hackSeconds: ask(() => seconds(ns.getHackTime(host))),
+    growSeconds: ask(() => seconds(ns.getGrowTime(host))),
+    weakenSeconds: ask(() => seconds(ns.getWeakenTime(host))),
+} : {};
 return ${JSON.stringify(hosts)}.map((host) => {
     try {
         const ours = host === 'home' ? self.ram : 0;
@@ -162,6 +169,7 @@ return ${JSON.stringify(hosts)}.map((host) => {
             maxMoney: ask(() => ns.getServerMaxMoney(host)),
             security: ask(() => round(ns.getServerSecurityLevel(host))),
             minSecurity: ask(() => ns.getServerMinSecurityLevel(host)),
+            ...times(host),
             usedRam: round(ns.getServerUsedRam(host) - ours),
             maxRam: ns.getServerMaxRam(host),
             ...list(host),
@@ -180,6 +188,9 @@ return ${JSON.stringify(hosts)}.map((host) => {
             'getServerMaxMoney',
             'getServerSecurityLevel',
             'getServerMinSecurityLevel',
+            'getHackTime',
+            'getGrowTime',
+            'getWeakenTime',
             'getServerUsedRam',
             'getServerMaxRam',
             'ps',
@@ -204,7 +215,7 @@ return ${JSON.stringify(hosts)}.map((host) => {
             usedRam: Math.round(ns.getServerUsedRam(host) * 100) / 100,
             maxRam: ns.getServerMaxRam(host),
             ...list(host),
-            leftOut: 'Home has no free RAM left for looking at money and security.',
+            leftOut: 'Home has no free RAM left for looking at money, security and times.',
         };
     } catch (thrown) {
         if (thrown?.name === 'ScriptDeath') throw thrown;

@@ -37,6 +37,9 @@ test('says how the servers it is asked for are doing', async () => {
             maxMoney: 1000,
             security: 5,
             minSecurity: 1,
+            hackSeconds: 24.1,
+            growSeconds: 77.1,
+            weakenSeconds: 96.3,
             usedRam: 1.7,
             maxRam: 8,
             scripts: [],
@@ -126,7 +129,7 @@ test('mcp.js pays for what it looks at, once', async () => {
 
     // Less than the 3.6GB that starting scripts would take it to.
     const claims = game.claims.map((gb) => Number(gb.toFixed(2)));
-    assert.deepEqual(claims, [2.85, 3.35]);
+    assert.deepEqual(claims, [3, 3.5]);
 });
 
 test('adds up RAM and threads, without our own scripts', async () => {
@@ -203,6 +206,15 @@ test('says what to do when home has no room at all', async () => {
     await assert.rejects(look({ hosts: ['near'] }), /0\.35GB more.*`kill`/s);
 });
 
+test('has no times for a server without money', async () => {
+    const { look } = start();
+
+    const [home] = (await look({ hosts: ['home'] })) as object[];
+
+    assert.ok(home && 'maxMoney' in home);
+    assert.ok(!('hackSeconds' in home) && !('weakenSeconds' in home));
+});
+
 test('says how much of home is ours and how much is left', async () => {
     const { look } = start();
 
@@ -212,7 +224,7 @@ test('says how much of home is ours and how much is left', async () => {
     }[];
 
     assert.equal(home?.freeRam, 2.05);
-    assert.equal(home?.usedByMcp, 2.85);
+    assert.equal(home?.usedByMcp, 3);
     assert.equal(near?.freeRam, undefined);
 });
 

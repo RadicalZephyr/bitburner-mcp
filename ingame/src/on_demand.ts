@@ -26,6 +26,9 @@ export const COSTS = new Map<Name, number>([
     ['getServerGrowth', 0.1],
     ['getServerUsedRam', 0.05],
     ['getServerMaxRam', 0.05],
+    ['getHackTime', 0.05],
+    ['getGrowTime', 0.05],
+    ['getWeakenTime', 0.05],
 ]);
 
 export type Name =
@@ -46,7 +49,10 @@ export type Name =
     | 'getServerNumPortsRequired'
     | 'getServerGrowth'
     | 'getServerUsedRam'
-    | 'getServerMaxRam';
+    | 'getServerMaxRam'
+    | 'getHackTime'
+    | 'getGrowTime'
+    | 'getWeakenTime';
 
 /** `ns` functions paid for when they're first used. Use it in the queue. */
 export interface OnDemand {

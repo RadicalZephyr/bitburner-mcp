@@ -95,7 +95,7 @@ test('the script around the code we run costs nothing', () => {
 // player's RAM.
 test('looking at servers claims exactly what it uses', () => {
     const looks = [
-        [detailsOf(['x']), 0.75],
+        [detailsOf(['x']), 0.9],
         [SURVEY, 0.8],
         [totalsOf([]), 0.55],
         [totalsOf(['x']), 0.35],

@@ -13,13 +13,14 @@ New players read this too, so it doesn't name what comes later in the game.
 - For experienced players, `factions` shows how you stand with them and what they
   sell, and `wait_until` can wait for reputation. The AI can tell from your save
   whether that's you, so you don't need an option for it.
-
 - `wait_until` can wait for a script by its name: until it ends, until its log says
   something, or until nothing new comes into its log, so the AI notices when a
   script is stuck.
 - For experienced players, `install` installs augmentations and comes back
   afterwards. The game asks you every time, unless you turn that off with
   `--ask-before-install false` or in the settings of the Claude Desktop extension.
+- `servers` says how long hacking, growing and weakening a server take right now,
+  so the AI can tell you why your script seems to do nothing.
 
 ### Changed
 

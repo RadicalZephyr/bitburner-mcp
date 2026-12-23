@@ -238,7 +238,11 @@ function serverCalls(
         hasRootAccess: (name: string) => Boolean(find(name)),
         getServerMoneyAvailable: (name: string) =>
             number(name, (servers[name]?.money ?? 0) + 0.4),
-        getServerMaxMoney: (name: string) => number(name, 1000),
+        getServerMaxMoney: (name: string) =>
+            number(name, name === 'home' ? 0 : 1000),
+        getHackTime: (name: string) => number(name, 24_080),
+        getGrowTime: (name: string) => number(name, 77_056),
+        getWeakenTime: (name: string) => number(name, 96_320),
         getServerSecurityLevel: (name: string) =>
             number(name, servers[name]?.security ?? 5.004),
         getServerMinSecurityLevel: (name: string) => number(name, 1),
