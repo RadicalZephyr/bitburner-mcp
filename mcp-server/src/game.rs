@@ -18,7 +18,7 @@ use crate::script::GameScript;
 const UPDATE_WAIT: Duration = Duration::from_secs(15);
 
 /// What the game made of a call: a value, or an error message for the player.
-pub(crate) type Answer = Result<Value, String>;
+pub(crate) type Answer = Result<Value, CallError>;
 
 /// Handle to whichever game is connected, if any. Cheap to clone.
 #[derive(Clone)]
@@ -108,6 +108,9 @@ pub(crate) enum CallError {
         after: Duration,
     },
     Failed(String),
+    /// Only the bridge is left on the game's page (`ingame/src/bridge.ts`), and
+    /// it can't do this. The text says what helps.
+    NoSuchTool(String),
     Cancelled,
 }
 
@@ -150,7 +153,7 @@ impl fmt::Display for CallError {
                  game stays stuck, they can kill `mcp/mcp.js` and run it again.",
                 after.as_secs()
             ),
-            Self::Failed(message) => f.write_str(message),
+            Self::Failed(message) | Self::NoSuchTool(message) => f.write_str(message),
             Self::Cancelled => f.write_str("The call was cancelled."),
         }
     }
@@ -198,7 +201,7 @@ impl Game {
             .await?;
         let _slow = (extra > Duration::ZERO).then(|| SlowCall::new(self, id));
         match timeout(limit, answer).await {
-            Ok(Ok(answer)) => answer.map_err(CallError::Failed),
+            Ok(Ok(answer)) => answer,
             Ok(Err(_)) => Err(CallError::Dropped {
                 tool: tool.to_owned(),
             }),

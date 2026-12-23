@@ -8,7 +8,7 @@ use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::daemon::Socket;
-use crate::game::Game;
+use crate::game::{CallError, Game};
 use crate::protocol::{FromGame, ToGame};
 use crate::script::GameScript;
 
@@ -74,7 +74,11 @@ fn receive(game: &Game, connection_id: u64, text: &str) {
         Ok(FromGame::Result { id, value }) => game.answer(connection_id, id, Ok(value)),
         Ok(FromGame::Error { id, code, message }) => {
             tracing::warn!(id, code, message, "tool failed in the game");
-            game.answer(connection_id, id, Err(message));
+            let error = match code.as_str() {
+                "unknown_tool" => CallError::NoSuchTool(message),
+                _ => CallError::Failed(message),
+            };
+            game.answer(connection_id, id, Err(error));
         }
         Ok(FromGame::UpdateFailed { message }) => {
             tracing::warn!(message, "the game script couldn't update itself");

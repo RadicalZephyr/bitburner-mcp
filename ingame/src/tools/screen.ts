@@ -16,6 +16,10 @@ const FOCUSED = `work in progress, which hides the menu until they click "${UNFO
 export interface Seen {
     /** What's highlighted in the menu. It isn't there while they focus on work. */
     page?: string | undefined;
+    /** What the tutorial's box says. It's where the numbers usually are. */
+    tutorial?: string | undefined;
+    /** Whether the game has hidden both the menu and the corner. */
+    bare?: boolean;
     /** The numbers in the corner. They can be a moment behind the game's own. */
     stats?: string | undefined;
     /** What they're doing in the background, in the game's words. */
@@ -67,7 +71,7 @@ export function createScreen(open: () => Document = openPage): Tool {
  * The page the game runs in. The game charges 25GB for its usual name, but it
  * doesn't look inside strings. Players do this too, and this only reads.
  */
-function openPage(): Document {
+export function openPage(): Document {
     return Reflect.get(globalThis, 'document') as Document;
 }
 
@@ -82,9 +86,17 @@ export function look(page: Document): Seen {
     const isWindow = (part: Element) =>
         part.querySelector('[title="Close window"]') !== null;
     const windows = parts.filter(isWindow);
-    const overview = parts.find((part) => /^\s*Overview\b/.test(textOf(part)));
+    const corner = (title: RegExp) =>
+        parts.find(
+            (part) =>
+                title.test(textOf(part))
+                && part.querySelector('.MuiDrawer-root') === null,
+        );
+    const overview = corner(/^\s*Overview\b/);
+    const tutorial = corner(/^\s*Tutorial\b/);
     const main = parts.find(
-        (part) => part !== overview && !windows.includes(part),
+        (part) =>
+            part !== overview && part !== tutorial && !windows.includes(part),
     );
     const menu = main?.querySelector('.MuiDrawer-root');
     // Next to the menu, or everything when there's none.
@@ -98,6 +110,9 @@ export function look(page: Document): Seen {
     const seen: Seen = {
         page: menu ? pageName(menu, content) : undefined,
         stats: statsIn(overview),
+        tutorial:
+            tutorial && tidy(textOf(tutorial)).split('\n').slice(1).join('\n'),
+        bare: !menu && !overview && !tutorial,
         doing: activity(overview),
         dialogs: [...page.querySelectorAll('.MuiModal-root')]
             .filter(isVisible)
@@ -268,6 +283,13 @@ export function describe(seen: Seen): string {
         about.push(`Log window open: ${title}${small}${where}`);
     }
     parts.push(about.join('\n'));
+    if (seen.tutorial !== undefined) {
+        parts.push(
+            seen.tutorial
+                ? `The tutorial's box says:\n${seen.tutorial}`
+                : "The tutorial's box is there, but it's collapsed.",
+        );
+    }
     for (const { title, lines } of seen.windows) {
         if (lines) parts.push(describeLog(title, lines));
     }

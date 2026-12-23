@@ -38,6 +38,8 @@ export interface Options {
     /** Our version. The MCP server's has to be the same. */
     version: string;
     tools: Record<string, Tool>;
+    /** What to say about a tool that isn't in `tools`. */
+    missing?: (name: string) => string;
     update: Updater;
     log: (text: string) => void;
 }
@@ -85,7 +87,9 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
     async function answer(id: number, name: string, args: object) {
         const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;
         if (tool === undefined) {
-            const message = `The game has no tool called ${name}.`;
+            const message =
+                options.missing?.(name)
+                ?? `The game has no tool called ${name}.`;
             send({ type: 'error', id, code: 'unknown_tool', message });
             return;
         }

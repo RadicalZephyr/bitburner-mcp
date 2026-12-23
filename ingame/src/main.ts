@@ -1,9 +1,11 @@
 import type { NS } from '@ns';
+import { leaveBridge, stopBridge } from './bridge.ts';
 import { converse } from './connection.ts';
 import { createOnDemand } from './on_demand.ts';
 import { createQueue } from './queue.ts';
 import { createScripts } from './scripts.ts';
 import { gameTools } from './tools/index.ts';
+import { createScreen, look, openPage, type Seen } from './tools/screen.ts';
 import { createUpdater } from './updater.ts';
 import { VERSION } from './version.ts';
 
@@ -18,6 +20,7 @@ const RECONNECT_MS = 5_000;
 
 export async function main(ns: NS): Promise<void> {
     ns.disableLog('asleep');
+    stopBridge();
     const url = String(ns.args[0] ?? DEFAULT_URL);
     // Every `ns` call from here on goes through the queue, except `asleep`.
     const queue = createQueue();
@@ -32,7 +35,23 @@ export async function main(ns: NS): Promise<void> {
     };
 
     let socket: WebSocket | undefined;
-    ns.atExit(() => socket?.close());
+    let replaced = false;
+    const command = ['run', ns.getScriptName(), ...ns.args].join(' ');
+    ns.atExit(() => {
+        socket?.close();
+        // Another copy of us is there already.
+        if (replaced) return;
+        leaveBridge({
+            url,
+            version: VERSION,
+            command,
+            // The game stops scripts before it changes anything else.
+            before: lookNow(),
+            see: () => look(openPage()),
+            screen: createScreen(),
+            open: (address) => new WebSocket(address),
+        });
+    });
 
     // Reconnect until another copy of us takes over. Killing the script stops
     // it too: atExit closes the socket, and `asleep` throws ScriptDeath.
@@ -46,6 +65,7 @@ export async function main(ns: NS): Promise<void> {
             log,
         });
         if (ending === 'replaced') {
+            replaced = true;
             await queue(() =>
                 ns.tprint(
                     `INFO: version ${VERSION} is stopping, because another copy connected to the MCP server.`,
@@ -55,5 +75,14 @@ export async function main(ns: NS): Promise<void> {
         }
         log(`WARN: disconnected, retrying in ${RECONNECT_MS / 1000}s`);
         await ns.asleep(RECONNECT_MS);
+    }
+}
+
+/** The page, or nothing if we can't read it. Ending must never fail on that. */
+function lookNow(): Seen | undefined {
+    try {
+        return look(openPage());
+    } catch {
+        return undefined;
     }
 }

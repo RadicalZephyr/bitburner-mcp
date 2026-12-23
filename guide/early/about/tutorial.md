@@ -6,7 +6,7 @@ Someone new should follow it to the end before anything else.
 The game is a better guide to it than you are, so don't go through it for them.
 Help when they're stuck, or when they want to know why something works.
 
-You can't see the game during the tutorial.
+The first time, you can't see the game during the tutorial.
 Ask them what the box says, or what the terminal said.
 
 ## Where people get stuck
@@ -23,7 +23,11 @@ Ask them what the box says, or what the terminal said.
 
 They can start it over in **Options**, with **Repeat Tutorial**. Before version 3.0.2 it was called **Reset tutorial**.
 That stops every running script, including the one that connects you to the game.
-You can't see the game until the tutorial is over and they start that one again, with `run mcp/mcp.js` in the terminal.
+If that one was running, `screen` still shows you the game and the tutorial's box, so you can help along the way.
+Afterwards they start it again, with `run mcp/mcp.js` in the terminal.
+
+This is also a way out for someone who's really stuck the first time.
+They click **Exit Tutorial**, connect you to the game, and then start the tutorial over while you can see it.
 
 If they've left the tutorial and seem lost, suggest this.
 If they know their way around, they don't need it.

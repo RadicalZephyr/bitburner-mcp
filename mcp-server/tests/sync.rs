@@ -141,6 +141,29 @@ async fn a_file_the_game_refuses_is_reported_once_until_it_changes() {
     assert_eq!(parts[1], "bad.js wasn't synced: No.");
 }
 
+/// With only the bridge on the page, every file would fail the same way.
+#[tokio::test]
+async fn a_game_that_cannot_write_is_only_asked_once() {
+    let scripts = folder("sync_bridge");
+    std::fs::remove_file(scripts.join("binary.js")).expect("a file");
+    let (daemon, mut client) = start(Tier::Writer, scripts).await;
+    let mut game = FakeGame::connected(daemon.addr).await;
+
+    client.start_call(1).await;
+    let write = game.receive().await;
+    assert_eq!(write["tool"], "write_file");
+    game.send(
+        json!({"type": "error", "id": write["id"], "code": "unknown_tool", "message": "Not now."}),
+    )
+    .await;
+    let id = game.receive_call().await;
+    game.answer(id, json!(1)).await;
+
+    let response = client.receive().await;
+    let content = response["result"]["content"].as_array().expect("content");
+    assert_eq!(content.len(), 1, "{response}");
+}
+
 #[tokio::test]
 async fn a_folder_that_went_away_does_not_stop_the_call() {
     let scripts = folder("sync_gone");

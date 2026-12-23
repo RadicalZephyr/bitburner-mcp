@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createScreen, describe, type Seen } from '../src/tools/screen.ts';
+import {
+    createScreen,
+    describe,
+    look,
+    type Seen,
+} from '../src/tools/screen.ts';
 
 const NOTHING: Seen = { dialogs: [], windows: [] };
 
@@ -78,6 +83,25 @@ test('names a page that is not in the menu by its heading', () => {
         String(screen({})),
         /^Page: Faction Augmentations - CyberSec\n\nBack/,
     );
+});
+
+test('shows the tutorial, which is where the corner was', () => {
+    const see = (box: string) =>
+        createScreen(() => page([element(box), withMenu('Sector-12')]))({});
+
+    assert.equal(
+        see('Tutorial\n\nWelcome to Bitburner!\nNext\nExit Tutorial'),
+        "Page: City\n\nThe tutorial's box says:\nWelcome to Bitburner!\nNext\nExit Tutorial\n\nSector-12",
+    );
+    assert.match(String(see('Tutorial')), /collapsed/);
+});
+
+test('knows when the menu and the corner are gone', () => {
+    const corner = element('Overview\nHP');
+
+    assert.equal(look(page([element('...')])).bare, true);
+    assert.equal(look(page([corner, element('You are studying')])).bare, false);
+    assert.equal(look(page([withMenu('Sector-12')])).bare, false);
 });
 
 test('leaves out what is hidden', () => {

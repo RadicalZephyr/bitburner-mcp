@@ -81,7 +81,7 @@ impl Sync {
     }
 
     /// The error is what's wrong with this file, or nothing if it's the game
-    /// that's gone.
+    /// that's gone, or that can't write files right now.
     async fn copy(&self, game: &Game, path: &str) -> Result<(), Option<String>> {
         let content = scripts_folder::read(&self.folder, path)
             .await

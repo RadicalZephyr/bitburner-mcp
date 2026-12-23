@@ -66,6 +66,16 @@ checks what the `screen` tool says about each. It doesn't use a model, so it
 costs nothing. Run it after changing the tool, and when the game has a new
 version, because the tool depends on how the page is built.
 
+## Checking the bridge
+
+`node playtest/bridge.mjs` checks what's left on the page when the game stops
+`mcp.js`, without a model. With a save from before an install, and one from
+right before a BitNode ends, it checks those too:
+
+```bash
+node playtest/bridge.mjs INSTALL.json.gz END.json.gz
+```
+
 ## How it works
 
 Each scenario starts a new game with something planted in it, so we know what
