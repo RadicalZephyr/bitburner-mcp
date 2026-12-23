@@ -66,12 +66,14 @@ Shows this.
 
 ## Setting it up in an app
 
-Unpack the archive somewhere it can stay, because the app starts the program
-from there.
+**ChatGPT desktop:** click **Plugins** in the menu on the left, then **Add** in
+the top right, then **Upload Plugin Archive**, and choose the archive. You don't
+have to unpack it. This uses `--may-ask player`. For other options, unpack it and
+add a server yourself: in Settings, under MCP servers, choose STDIO. The command
+is the full path to the program. Then restart the app.
 
-**ChatGPT desktop:** in Settings, under MCP servers, add a server and choose
-STDIO. The command is the full path to the program, and the arguments are
-`--may-ask` and `player`. Then restart the app.
+For the others, unpack the archive somewhere it can stay, because the app starts
+the program from there.
 
 **OpenCode:** run this, with the full path to the program:
 
