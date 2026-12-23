@@ -64,8 +64,34 @@ enum Peer {
     Stop,
 }
 
-/// The query that stops the daemon even if that cuts something off.
-pub(crate) const FORCE: &str = "force";
+/// What stopping the daemon may cut off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cut {
+    Nothing,
+    /// Only what can simply start again, like `watch`.
+    Waits,
+    /// Also what can change something, and then nobody knows if it did.
+    Everything,
+}
+
+impl Cut {
+    /// The query that says so.
+    pub(crate) fn query(self) -> Option<&'static str> {
+        match self {
+            Self::Nothing => None,
+            Self::Waits => Some("waits"),
+            Self::Everything => Some("force"),
+        }
+    }
+
+    /// Something we don't know cuts off nothing.
+    fn from_query(query: Option<&str>) -> Self {
+        [Self::Waits, Self::Everything]
+            .into_iter()
+            .find(|cut| query.is_some() && cut.query() == query)
+            .unwrap_or(Self::Nothing)
+    }
+}
 
 /// What every connection's task needs.
 #[derive(Clone)]
@@ -240,7 +266,7 @@ fn admit(request: &Request, game: &Game) -> Result<Peer, StatusCode> {
                 .map_err(|_| StatusCode::BAD_REQUEST),
         },
         STOP_PATH if origin.is_none() => {
-            if game.has_slow_calls() && request.uri().query() != Some(FORCE) {
+            if game.is_busy(Cut::from_query(request.uri().query())) {
                 return Err(StatusCode::CONFLICT);
             }
             Ok(Peer::Stop)

@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::process::Stdio;
 
+use bitburner_mcp::Cut;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::TcpStream;
@@ -107,7 +108,7 @@ async fn shims_started_together_leave_one_daemon_that_outlives_them() {
     Program::start(addr, &temp).list_tools().await;
     assert_eq!(started(), first);
 
-    bitburner_mcp::stop(&addr.to_string(), false)
+    bitburner_mcp::stop(&addr.to_string(), Cut::Nothing)
         .await
         .expect("should stop");
 }
@@ -126,7 +127,7 @@ async fn the_program_exits_by_itself_after_losing_a_handshake() {
         )
         .await;
 
-    bitburner_mcp::stop(&addr.to_string(), false)
+    bitburner_mcp::stop(&addr.to_string(), Cut::Nothing)
         .await
         .expect("should stop");
 

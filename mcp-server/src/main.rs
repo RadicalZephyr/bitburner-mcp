@@ -9,11 +9,15 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
-use bitburner_mcp::{DEFAULT_PORT, DaemonOptions, GameScript, Session, Tier};
+use bitburner_mcp::{Cut, DEFAULT_PORT, DaemonOptions, GameScript, Session, Tier};
 use tokio::net::TcpListener;
 
 /// What `--help` prints. It comes with every download too.
 const HELP: &str = include_str!("../../OPTIONS.md");
+
+/// How long `restart` waits for calls that can change something. `run_code` can
+/// take 25 seconds.
+const CHANGE_TIME: Duration = Duration::from_secs(35);
 
 #[tokio::main]
 async fn main() {
@@ -52,7 +56,11 @@ async fn run() -> Result<()> {
                 [option] if option == "--force" => true,
                 _ => bail!("restart only takes --force"),
             };
-            bitburner_mcp::stop(&bind, force).await?;
+            if force {
+                bitburner_mcp::stop(&bind, Cut::Everything).await?;
+            } else {
+                bitburner_mcp::stop_between_changes(&bind, CHANGE_TIME).await?;
+            }
             start_daemon(&exe)?;
             println!("restarted; the log is {}", log_path().display());
             Ok(())

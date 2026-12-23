@@ -142,8 +142,10 @@ ends, how long it is and whether there's a twist, several times each.
 
 The game updates itself to the script the MCP server was built with, so build
 `ingame/` before `mcp-server/`. `mise run build` does both, and `mise run deploy`
-also restarts the daemon. Don't add `--force` to that while someone else's
-session is waiting for something in the game: it cuts them off.
+also restarts the daemon. That cuts off `watch` and `wait_until`, which can start
+again, but not a call that can change something. Don't add `--force` while
+someone else's session is using the game: it won't know whether its last action
+happened.
 
 New tools show up in open sessions after a deploy. A changed description may
 not: Claude Code keeps the one it loaded first, so try those in a new session.

@@ -20,7 +20,7 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use crate::catalog::Session;
-use crate::daemon::{CLIENT_PATH, FORCE, STOP_PATH, VERSION_HEADER};
+use crate::daemon::{CLIENT_PATH, Cut, STOP_PATH, VERSION_HEADER};
 
 /// How long a daemon gets to come up after we start it.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
@@ -31,6 +31,9 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 /// Pause between attempts to reach a daemon that's starting, and before
 /// looking for a new one, so that a daemon that keeps dying can't make us spin.
 const RETRY: Duration = Duration::from_millis(50);
+
+/// Pause before looking again whether a daemon is still busy.
+const BUSY_RETRY: Duration = Duration::from_millis(200);
 
 /// How often we replace an older daemon before we make do with it. Another
 /// session can start one each time.
@@ -152,8 +155,8 @@ struct Busy;
 impl fmt::Display for Busy {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(
-            "a session is in the middle of `watch` or `wait_until`, and this would cut it off. Try \
-             again later, or add --force",
+            "a session is in the middle of something in the game, and if this cut it off, nobody \
+             would know whether it happened. Try again later, or add --force",
         )
     }
 }
@@ -174,7 +177,7 @@ async fn connect(addr: &str, path: &str, start_daemon: &impl Fn() -> Result<()>)
             }) if !older || replaced == MAX_REPLACED => return Ok(socket),
             Some(Found { socket, .. }) => {
                 ensure!(replaced < MAX_REPLACED, "an older daemon keeps {addr}");
-                match (stop(addr, false).await, socket) {
+                match (stop(addr, Cut::Nothing).await, socket) {
                     (Ok(()), _) => {}
                     // It'll do, and the next session tries again.
                     (Err(err), Some(socket)) if err.is::<Busy>() => return Ok(socket),
@@ -240,13 +243,26 @@ fn is_older(headers: &HeaderMap) -> bool {
     version.is_none_or(|version| version < ours)
 }
 
+/// Stop the daemon once that only cuts off what can simply start again. What
+/// changes something is usually done in seconds, so this waits `patience` for it.
+pub async fn stop_between_changes(addr: &str, patience: Duration) -> Result<()> {
+    let deadline = Instant::now() + patience;
+    loop {
+        match stop(addr, Cut::Waits).await {
+            Err(err) if err.is::<Busy>() && Instant::now() < deadline => {
+                sleep(BUSY_RETRY).await;
+            }
+            done => return done,
+        }
+    }
+}
+
 /// Ask the daemon at `addr` to exit, and wait until it has. Does nothing if
 /// there isn't one. It refuses while a slow call is running, unless `force`.
-pub async fn stop(addr: &str, force: bool) -> Result<()> {
-    let path = if force {
-        format!("{STOP_PATH}?{FORCE}")
-    } else {
-        STOP_PATH.to_owned()
+pub async fn stop(addr: &str, cut: Cut) -> Result<()> {
+    let path = match cut.query() {
+        Some(query) => format!("{STOP_PATH}?{query}"),
+        None => STOP_PATH.to_owned(),
     };
     let Some(Found {
         socket: Some(mut daemon),

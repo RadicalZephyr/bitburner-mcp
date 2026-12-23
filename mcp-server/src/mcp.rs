@@ -14,7 +14,7 @@ use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::catalog::{Catalog, RunsIn, Session, Tier};
-use crate::game::{CallError, Game};
+use crate::game::{CallError, Game, Kind};
 use crate::sync::{self, Sync};
 use crate::{api, guide, permission, play_style, scripts_folder};
 
@@ -173,9 +173,11 @@ impl ServerHandler for McpServer {
                     note = sync.run(&self.game).await;
                 }
                 let args = Value::Object(args);
-                let call = self
-                    .game
-                    .call_with_extra_time(&request.name, args, entry.extra_time);
+                let kind = Kind {
+                    extra: entry.extra_time,
+                    only_reads: entry.only_reads,
+                };
+                let call = self.game.call_as(&request.name, args, kind);
                 let answer = tokio::select! {
                     answer = call => answer,
                     // The client doesn't read this. Leaving is what counts.

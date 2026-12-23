@@ -8,6 +8,11 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ## [Unreleased]
 
+### Changed
+
+- `bitburner-mcp restart` no longer cuts off a call that can change your game, and
+  no longer waits for calls that only watch it.
+
 ## [0.1.0-rc.3] - 2026-12-22
 
 ### Added

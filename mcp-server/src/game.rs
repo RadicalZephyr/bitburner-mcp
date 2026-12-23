@@ -9,6 +9,7 @@ use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::daemon::Cut;
 use crate::install;
 use crate::protocol::ToGame;
 use crate::script::GameScript;
@@ -38,10 +39,52 @@ struct State {
     updating: Option<Updating>,
     /// Used for call ids and connection ids, so neither is ever reused.
     next_id: u64,
-    /// How many calls are waiting that are slow on purpose.
-    slow_calls: usize,
+    /// How many calls are running that only wait for something.
+    waits: usize,
+    /// How many calls are running that can change something. If one is cut off,
+    /// nobody knows whether it happened.
+    changes: usize,
     /// Where the game finds us.
     port: u16,
+}
+
+/// What a call is like, going by its tool.
+#[derive(Default)]
+pub(crate) struct Kind {
+    /// Time it gets on top of the usual.
+    pub(crate) extra: Duration,
+    /// Nothing is lost when it's cut off: it can just run again.
+    pub(crate) only_reads: bool,
+}
+
+/// Counts a call for as long as it's running, if stopping should care.
+struct Running<'a> {
+    game: &'a Game,
+    counter: Option<fn(&mut State) -> &mut usize>,
+}
+
+impl<'a> Running<'a> {
+    fn new(game: &'a Game, only_reads: bool, extra: Duration) -> Self {
+        let counter: Option<fn(&mut State) -> &mut usize> = if !only_reads {
+            Some(|state| &mut state.changes)
+        } else if extra > Duration::ZERO {
+            Some(|state| &mut state.waits)
+        } else {
+            None
+        };
+        if let Some(counter) = counter {
+            *counter(&mut game.lock()) += 1;
+        }
+        Self { game, counter }
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        if let Some(counter) = self.counter {
+            *counter(&mut self.game.lock()) -= 1;
+        }
+    }
 }
 
 /// A slow call, for as long as someone waits for it. If they stop before it's
@@ -53,7 +96,6 @@ struct SlowCall<'a> {
 
 impl<'a> SlowCall<'a> {
     fn new(game: &'a Game, id: u64) -> Self {
-        game.lock().slow_calls += 1;
         Self { game, id }
     }
 }
@@ -61,7 +103,6 @@ impl<'a> SlowCall<'a> {
 impl Drop for SlowCall<'_> {
     fn drop(&mut self) {
         let mut state = self.game.lock();
-        state.slow_calls -= 1;
         if let Status::Connected(connection) = &mut state.status
             && connection.pending.remove(&self.id).is_some()
         {
@@ -171,7 +212,8 @@ impl Game {
                 status: Status::Disconnected,
                 updating: None,
                 next_id: 1,
-                slow_calls: 0,
+                waits: 0,
+                changes: 0,
                 port,
             })),
         }
@@ -180,25 +222,32 @@ impl Game {
     /// Run a tool in the game. Never retried, because a call that failed may
     /// still have happened.
     pub(crate) async fn call(&self, tool: &str, args: Value) -> Result<Value, CallError> {
-        self.call_with_extra_time(tool, args, Duration::ZERO).await
+        self.call_as(tool, args, Kind::default()).await
     }
 
-    /// Whether a call is running that a restart would be a waste of.
-    pub(crate) fn has_slow_calls(&self) -> bool {
-        self.lock().slow_calls > 0
+    /// Whether a call is running that stopping now would cut off, and mustn't.
+    pub(crate) fn is_busy(&self, cut: Cut) -> bool {
+        let state = self.lock();
+        match cut {
+            Cut::Nothing => state.waits + state.changes > 0,
+            Cut::Waits => state.changes > 0,
+            Cut::Everything => false,
+        }
     }
 
-    /// The same for a tool that's slow on purpose. Drop it to cancel the call.
-    pub(crate) async fn call_with_extra_time(
+    /// The same for a tool that's slow on purpose, or that only reads. Drop it to
+    /// cancel a slow call.
+    pub(crate) async fn call_as(
         &self,
         tool: &str,
         args: Value,
-        extra: Duration,
+        Kind { extra, only_reads }: Kind,
     ) -> Result<Value, CallError> {
         let limit = self.call_timeout + extra;
         let (id, answer) = self
             .when_ready(|| self.start_call(tool, args.clone()))
             .await?;
+        let _running = Running::new(self, only_reads, extra);
         let _slow = (extra > Duration::ZERO).then(|| SlowCall::new(self, id));
         match timeout(limit, answer).await {
             Ok(Ok(answer)) => answer,

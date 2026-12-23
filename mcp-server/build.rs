@@ -44,9 +44,10 @@ fn main() -> io::Result<()> {
 }
 
 /// The release, if this is exactly what was tagged as one. Any other build says
-/// how many commits it is after the last tag, which commit it is, and when it
-/// was built if there are changes that aren't committed. Semver compares those
-/// in that order, so a later build counts as newer. Without git it's the release.
+/// how many commits there are, which one it is, and when it was built if there
+/// are changes that aren't committed. Semver compares those in that order, so a
+/// later build counts as newer. Commits since the tag wouldn't do: that starts
+/// over with each one. Without git it's the release.
 fn version() -> String {
     let release = env::var("CARGO_PKG_VERSION").unwrap();
     // Everything that goes into the program, and what says which commit it is.
@@ -74,7 +75,7 @@ fn version() -> String {
         return release;
     };
     // Like v0.1.0-rc.2-6-gd67520a.
-    let since = git(&["describe", "--tags", "--long", "--match", "v*"])
+    let since_tag = git(&["describe", "--tags", "--long", "--match", "v*"])
         .and_then(|name| name.rsplit('-').nth(1)?.parse::<u32>().ok());
     let changed = git(&[
         "status",
@@ -86,10 +87,11 @@ fn version() -> String {
         "../tools.json",
     ])
     .is_some_and(|files| !files.is_empty());
-    if since == Some(0) && !changed {
+    if since_tag == Some(0) && !changed {
         return release;
     }
-    let mut version = format!("{release}+{}.g{commit}", since.unwrap_or(0));
+    let commits = git(&["rev-list", "--count", "HEAD"]).unwrap_or_else(|| "0".to_owned());
+    let mut version = format!("{release}+{}.g{commit}", commits);
     if changed {
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
         write!(version, ".dirty.{}", now.unwrap().as_secs()).unwrap();

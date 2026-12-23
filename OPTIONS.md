@@ -53,8 +53,9 @@ Shows this.
 ## Commands
 
 - `bitburner-mcp restart` puts a new version to work in every open session. It
-  refuses while a session is waiting for something in the game. With `--force`
-  it cuts that off.
+  cuts off sessions that are only waiting or watching, and they can start that
+  again. If a session is changing something in the game, it waits up to 35
+  seconds for that, and then refuses. With `--force` it cuts that off too.
 
 ## Environment variables
 

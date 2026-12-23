@@ -149,6 +149,8 @@ pub(crate) struct Entry {
     pub(crate) runs_in: RunsIn,
     /// Time it gets on top of the usual.
     pub(crate) extra_time: Duration,
+    /// Whether it leaves the game as it is.
+    pub(crate) only_reads: bool,
     input: InputSchema,
 }
 
@@ -265,11 +267,16 @@ impl Catalog {
                 Some(Needs::ScriptsFolder) => session.scripts.is_some() && !session.sync,
             };
             if definition.tier <= highest && usable {
+                let only_reads = tool
+                    .annotations
+                    .as_ref()
+                    .is_some_and(|hints| hints.read_only_hint == Some(true));
                 entries.push(Entry {
                     tier: definition.tier,
                     tool,
                     runs_in: definition.runs_in,
                     extra_time: Duration::from_secs(definition.may_take_seconds),
+                    only_reads,
                     input,
                 });
             }

@@ -8,9 +8,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use bitburner_mcp::{DaemonOptions, Session};
+use bitburner_mcp::{Cut, DaemonOptions, Session, Tier};
 use futures_util::SinkExt;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::time::{sleep, timeout};
 use tokio_tungstenite::connect_async;
@@ -19,6 +19,7 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 
 use common::{
     Client, Daemon, FakeGame, PATIENCE, assert_works, error_text, free_addr, meta, options,
+    result_text,
 };
 
 #[tokio::test]
@@ -319,7 +320,7 @@ async fn the_daemon_exits_once_it_is_idle() {
 async fn stop_ends_the_daemon_and_frees_the_port() {
     let mut daemon = Daemon::start(options()).await;
 
-    bitburner_mcp::stop(&daemon.addr.to_string(), false)
+    bitburner_mcp::stop(&daemon.addr.to_string(), Cut::Nothing)
         .await
         .expect("should stop");
 
@@ -335,7 +336,7 @@ async fn stop_ends_the_daemon_and_frees_the_port() {
 async fn stopping_nothing_is_fine() {
     let addr = free_addr().await;
 
-    bitburner_mcp::stop(&addr.to_string(), false)
+    bitburner_mcp::stop(&addr.to_string(), Cut::Nothing)
         .await
         .expect("nothing to do");
 }
@@ -380,21 +381,105 @@ async fn watching(daemon: &Daemon) -> (FakeGame, Client, u64) {
     (game, client, id)
 }
 
+/// A call that's running in the game, and its id there.
+async fn running(daemon: &Daemon, tool: &str, args: Value) -> (FakeGame, Client, u64) {
+    let mut game = FakeGame::connected(daemon.addr).await;
+    let session = Session {
+        tier: Tier::Player,
+        ..Session::default()
+    };
+    let mut client = Client::spawn_with(daemon.addr, session, || Ok(()));
+    client
+        .send(json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": args, "_meta": meta()},
+        }))
+        .await;
+    let call = game.receive().await;
+    assert_eq!(call["tool"], tool);
+    let id = call["id"].as_u64().expect("an id");
+    (game, client, id)
+}
+
 #[tokio::test]
-async fn stopping_waits_for_slow_calls_unless_forced() {
+async fn a_newer_session_cuts_nothing_off() {
+    for (tool, args) in [
+        ("watch", json!({})),
+        ("run_code", json!({"code": "1"})),
+        ("stop_script", json!({"path": "x.js"})),
+    ] {
+        let daemon = Daemon::start(options()).await;
+        let _running = running(&daemon, tool, args).await;
+
+        let refused = bitburner_mcp::stop(&daemon.addr.to_string(), Cut::Nothing).await;
+
+        let refused = refused.expect_err("should refuse").to_string();
+        assert!(refused.contains("--force"), "{refused}");
+        assert!(!daemon.task.is_finished());
+    }
+}
+
+#[tokio::test]
+async fn a_restart_cuts_off_what_only_waits() {
+    for (tool, args) in [
+        ("watch", json!({})),
+        ("wait_until", json!({"cash_above": 1})),
+    ] {
+        let mut daemon = Daemon::start(options()).await;
+        let (_game, mut client, _) = running(&daemon, tool, args).await;
+
+        bitburner_mcp::stop_between_changes(&daemon.addr.to_string(), Duration::ZERO)
+            .await
+            .expect("should stop");
+
+        (&mut daemon.task).await.unwrap().expect("a clean end");
+        assert_eq!(client.receive().await["id"], 7);
+    }
+}
+
+#[tokio::test]
+async fn a_restart_lets_changes_finish_first() {
     let mut daemon = Daemon::start(options()).await;
     let addr = daemon.addr.to_string();
-    let (_game, mut client, _) = watching(&daemon).await;
+    let (mut game, mut client, id) = running(&daemon, "run_code", json!({"code": "1"})).await;
 
-    let refused = bitburner_mcp::stop(&addr, false).await;
+    let restart = bitburner_mcp::stop_between_changes(&addr, PATIENCE);
+    let finish = async {
+        sleep(Duration::from_millis(300)).await;
+        assert!(!daemon.task.is_finished());
+        game.answer(id, json!("done")).await;
+        client.receive().await
+    };
+    let (stopped, answer) = tokio::join!(restart, finish);
+
+    stopped.expect("should stop");
+    assert_eq!(result_text(&answer), "done");
+    (&mut daemon.task).await.unwrap().expect("a clean end");
+}
+
+#[tokio::test]
+async fn a_restart_gives_up_on_a_change_unless_forced() {
+    let mut daemon = Daemon::start(options()).await;
+    let addr = daemon.addr.to_string();
+    let _running = running(
+        &daemon,
+        "stop_script",
+        json!({"path": "x.js", "after": "y.js"}),
+    )
+    .await;
+
+    let patience = Duration::from_millis(300);
+    let refused = bitburner_mcp::stop_between_changes(&addr, patience).await;
     let refused = refused.expect_err("should refuse").to_string();
     assert!(refused.contains("--force"), "{refused}");
-    // Nothing else is worth waiting for, and nothing broke.
     assert!(!daemon.task.is_finished());
 
-    bitburner_mcp::stop(&addr, true).await.expect("should stop");
+    bitburner_mcp::stop(&addr, Cut::Everything)
+        .await
+        .expect("should stop");
     (&mut daemon.task).await.unwrap().expect("a clean end");
-    assert_eq!(client.receive().await["id"], 7);
 }
 
 #[tokio::test]
@@ -404,7 +489,7 @@ async fn a_slow_call_that_was_answered_does_not_hold_up_a_restart() {
     game.answer(id, json!("done")).await;
     client.receive().await;
 
-    bitburner_mcp::stop(&daemon.addr.to_string(), false)
+    bitburner_mcp::stop(&daemon.addr.to_string(), Cut::Nothing)
         .await
         .expect("should stop");
 }
@@ -423,7 +508,7 @@ async fn cancelling_a_slow_call_tells_the_game() {
         .await;
 
     assert_eq!(game.receive().await, json!({"type": "cancel", "id": id}));
-    bitburner_mcp::stop(&daemon.addr.to_string(), false)
+    bitburner_mcp::stop(&daemon.addr.to_string(), Cut::Nothing)
         .await
         .expect("should stop");
 }
