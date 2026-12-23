@@ -8,6 +8,11 @@ const RETRY_MS = 5_000;
 /** After this, nobody is coming back. */
 const MAX_MS = 60 * 60_000;
 
+/** How long `mcp.js` gets to come back before we enter its command again. */
+const AGAIN_MS = 15_000;
+/** How often we enter it. After that something's wrong, like too little RAM. */
+const MAX_TRIES = 3;
+
 /** Where the page keeps the bridge, for the next `mcp.js` to find. */
 const PLACE = Symbol.for('bitburner-mcp bridge');
 
@@ -32,11 +37,18 @@ export interface Options {
     see: () => Seen;
     screen: Tool;
     open: (url: string) => Socket;
-    times?: { settle: number; retry: number; max: number };
+    /**
+     * Starts `mcp.js` again and says whether it could, if the player has allowed
+     * that. Only used after a reset.
+     */
+    restart?: (() => boolean) | undefined;
+    times?: { settle: number; retry: number; max: number; again: number };
 }
 
 export interface Bridge {
     stop: () => void;
+    /** Why it's there, once it knows. */
+    reason: () => Reason | undefined;
     /** Resolves when it's over. */
     done: Promise<void>;
 }
@@ -72,36 +84,61 @@ function levelIn(seen: Seen | undefined): number | undefined {
 /**
  * Keep the MCP server connected to the page after the game has stopped
  * `mcp.js`, so that `screen` still works. It only looks: everything else is
- * answered with what to do. It lives on the page, not in a script, so it can't
- * use `ns`.
+ * answered with what to do. The one thing it does is start `mcp.js` again after
+ * a reset, if the player has allowed that. It lives on the page, not in a
+ * script, so it can't use `ns`.
  *
  * @param options - What it needs from the script that ended
  * @returns The bridge, which ends by itself if there's no reason for it
  */
 export function buildBridge(options: Options): Bridge {
     const { url, version, command, before, see, screen, open } = options;
-    const { settle, retry, max } = options.times ?? {
+    const { settle, retry, max, again } = options.times ?? {
         settle: SETTLE_MS,
         retry: RETRY_MS,
         max: MAX_MS,
+        again: AGAIN_MS,
     };
     let stopped = false;
+    let reason: Reason | undefined;
+    /** Whether we're about to start `mcp.js` ourselves. */
+    let restarting = false;
     let socket: Socket | undefined;
     const stop = () => {
         stopped = true;
         socket?.close();
     };
 
+    /** Enter the command after a reset, and again if nothing comes of it. */
+    async function startAgain(restart: () => boolean): Promise<void> {
+        for (let tries = 0; tries < MAX_TRIES && !stopped; ) {
+            // After a screen without a terminal, the reset comes later.
+            const ready = reasonToStay(before, see()) === 'reset';
+            restarting ||= ready;
+            const entered = ready && restart();
+            if (entered) tries++;
+            await pause(entered ? again : retry);
+        }
+        restarting = false;
+    }
+
     async function stay(): Promise<void> {
         await pause(settle);
         // Another `mcp.js` can be here already.
         if (stopped) return;
-        const reason = reasonToStay(before, see());
-        if (reason === undefined) return;
+        const found = reasonToStay(before, see());
+        if (found === undefined) return;
+        reason = found;
 
         const missing = () =>
-            `\`mcp/mcp.js\` isn't running in the game, so only \`screen\` works right now. ${EXPLANATIONS[reason]}\n\n${command}\n\nThen wait until they say it's done.`;
+            restarting
+                ? `\`mcp/mcp.js\` isn't running in the game, because a reset stopped it. It's starting again by itself, so try again in a few seconds. Only \`screen\` works until then.`
+                : `\`mcp/mcp.js\` isn't running in the game, so only \`screen\` works right now. ${EXPLANATIONS[found]}\n\n${command}\n\nThen wait until they say it's done.`;
         const timer = setTimeout(stop, max);
+        // Not after the tutorial: they've only just learned to do that.
+        if (options.restart && found !== 'tutorial') {
+            startAgain(options.restart).catch(() => undefined);
+        }
         while (!stopped) {
             socket = open(url);
             const ending = await converse(socket, {
@@ -119,7 +156,7 @@ export function buildBridge(options: Options): Bridge {
     }
 
     // If the page can't be read, there's nothing for us to do.
-    return { stop, done: stay().catch(() => undefined) };
+    return { stop, reason: () => reason, done: stay().catch(() => undefined) };
 }
 
 /** Leave a bridge on the page, where the next `mcp.js` finds it. */
@@ -130,10 +167,14 @@ export function leaveBridge(options: Options): void {
 /**
  * Stop the bridge that an earlier `mcp.js` left. The MCP server talks to
  * whoever connected last, so it could take our place.
+ *
+ * @returns Why there was one
  */
-export function stopBridge(): void {
-    (Reflect.get(globalThis, PLACE) as Bridge | undefined)?.stop();
+export function stopBridge(): Reason | undefined {
+    const bridge = Reflect.get(globalThis, PLACE) as Bridge | undefined;
+    bridge?.stop();
     Reflect.deleteProperty(globalThis, PLACE);
+    return bridge?.reason();
 }
 
 function pause(ms: number): Promise<void> {

@@ -3,6 +3,7 @@ import { leaveBridge, stopBridge } from './bridge.ts';
 import { converse } from './connection.ts';
 import { createOnDemand } from './on_demand.ts';
 import { createQueue } from './queue.ts';
+import { createRestart, enter } from './restart.ts';
 import { createScripts } from './scripts.ts';
 import { gameTools } from './tools/index.ts';
 import { createScreen, look, openPage, type Seen } from './tools/screen.ts';
@@ -20,7 +21,7 @@ const RECONNECT_MS = 5_000;
 
 export async function main(ns: NS): Promise<void> {
     ns.disableLog('asleep');
-    stopBridge();
+    const stoppedBy = stopBridge();
     const url = String(ns.args[0] ?? DEFAULT_URL);
     // Every `ns` call from here on goes through the queue, except `asleep`.
     const queue = createQueue();
@@ -33,6 +34,12 @@ export async function main(ns: NS): Promise<void> {
         // notices that too.
         queue(() => ns.print(text)).catch(() => undefined);
     };
+
+    const restart = await createRestart(ns, queue);
+    if (stoppedBy === 'reset') {
+        // Now they know what it's about. We don't wait for the answer.
+        restart.ask().catch(() => undefined);
+    }
 
     let socket: WebSocket | undefined;
     let replaced = false;
@@ -50,6 +57,9 @@ export async function main(ns: NS): Promise<void> {
             see: () => look(openPage()),
             screen: createScreen(),
             open: (address) => new WebSocket(address),
+            restart: restart.allowed()
+                ? () => enter(openPage(), command)
+                : undefined,
         });
     });
 

@@ -85,7 +85,7 @@ function build(after: Seen, more: Partial<Options> = {}) {
             sockets.push(socket);
             return socket;
         },
-        times: { settle: 1, retry: 1, max: 5_000 },
+        times: { settle: 1, retry: 1, max: 5_000, again: 1 },
         ...more,
     });
     return { bridge, sockets };
@@ -178,10 +178,84 @@ test('can be stopped at any time', async () => {
 });
 
 test('does not stay forever', async () => {
-    const times = { settle: 1, retry: 1, max: 30 };
+    const times = { settle: 1, retry: 1, max: 30, again: 1 };
     const { bridge, sockets } = build(at('1'), { times });
 
     await bridge.done;
 
     assert.equal(sockets[0]?.closed, true);
+});
+
+test('starts mcp.js again after a reset, but not forever', async () => {
+    let entered = 0;
+    const restart = () => ++entered > 0;
+    const { bridge } = build(at('1'), { restart });
+
+    await pause(60);
+
+    assert.equal(entered, 3);
+    bridge.stop();
+});
+
+test('waits for a terminal without using up its tries', async () => {
+    let asked = 0;
+    const restart = () => ++asked > 10;
+    const { bridge } = build(at('1'), { restart });
+
+    await pause(100);
+
+    assert.equal(asked, 13);
+    bridge.stop();
+});
+
+test('waits for the reset on a screen without a terminal', async () => {
+    let now: Seen = { ...CLOSED, bare: true };
+    let entered = 0;
+    const restart = () => ++entered > 0;
+    const { bridge } = build(now, { restart, see: () => now });
+    await pause(30);
+    assert.equal(entered, 0);
+
+    now = at('1');
+    await pause(60);
+
+    assert.equal(entered, 3);
+    bridge.stop();
+});
+
+test('never starts mcp.js for the tutorial, or when stopped', async () => {
+    let entered = 0;
+    const restart = () => ++entered > 0;
+    const tutorial = build({ ...at('1'), tutorial: 'Hi' }, { restart });
+    const byHand = build(at('50'), { restart });
+    const stopped = build(at('1'), { restart });
+    stopped.bridge.stop();
+
+    await pause(30);
+
+    assert.equal(entered, 0);
+    assert.equal(byHand.sockets.length, 0);
+    tutorial.bridge.stop();
+});
+
+test('says that it is starting again by itself', async () => {
+    const times = { settle: 1, retry: 1, max: 5_000, again: 5_000 };
+    const { bridge, sockets } = build(at('1'), { restart: () => true, times });
+    await pause(20);
+
+    sockets[0]?.receive({ type: 'call', id: 1, tool: 'player', args: {} });
+
+    const message = String(sockets[0]?.sent.at(-1)?.message);
+    assert.match(message, /starting again by itself/);
+    assert.doesNotMatch(message, /run mcp/);
+    bridge.stop();
+});
+
+test('remembers why it was there', async () => {
+    const { bridge } = build(at('1'));
+    assert.equal(bridge.reason(), undefined);
+    await pause(20);
+    bridge.stop();
+
+    assert.equal(bridge.reason(), 'reset');
 });

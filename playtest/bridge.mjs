@@ -47,15 +47,45 @@ const checks = {
     },
 };
 if (beforeInstall) {
-    checks['an install'] = async ({ page, mcp }) => {
+    checks['an install, and starting again after the next reset'] = async ({ page, terminal, mcp, url }) => {
         await menu(page, 'Augmentations');
         await page.getByRole('button', { name: 'Install Augmentations' }).click();
         await until(mcp, 'screen', /You slowly drift to sleep/);
         assert.match(await mcp('player', {}), BRIDGE);
+        // Nobody has allowed it to come back by itself.
+        await pause(8000);
+        assert.match(await mcp('player', {}), BRIDGE);
+
+        await page.keyboard.press('Escape');
+        await terminal(`run mcp/mcp.js ${url}`);
+        await until(mcp, 'screen', /May it start itself again next time\?/);
+        await page.getByRole('button', { name: 'Yes' }).click();
+        await until(mcp, 'player', /^\{/);
+
+        // A level to lose.
+        await menu(page, 'City');
+        await page.locator('[aria-label="Rothman University"]').first().click();
+        await page.getByText('Study Computer Science').click();
+        await until(mcp, 'screen', /Hack ([5-9]|\d\d)/, 30);
+        await page.getByText('Do something else').click();
+        await menu(page, 'Options');
+        await page.getByText('Soft Reset', { exact: true }).click();
+        await page.getByRole('button', { name: 'Confirm' }).click();
+        await until(mcp, 'screen', /Hack [12],/);
+        await until(mcp, 'player', /^\{/, 25);
+        await pause(4000);
+        assert.doesNotMatch(await mcp('screen', {}), /May it start/);
+        await terminal(`kill mcp/mcp.js ${url}`);
+        await pause(6000);
+        await until(mcp, 'screen', GONE);
     };
 }
 if (beforeEnd) {
-    checks['the end of a BitNode'] = async ({ page, terminal, mcp }) => {
+    checks['the end of a BitNode'] = async ({ page, terminal, mcp, restart }) => {
+        // As if they had said yes to the question. It's read at the start.
+        const allow = "ns.write('mcp/restart.json', '{\"allowed\": true}', 'w');";
+        await mcp('run_code', { code: allow });
+        await restart();
         const { rows } = JSON.parse(await mcp('servers', {}));
         const from = new Map(rows.map(([host, before]) => [host, before]));
         const path = [];
@@ -64,11 +94,17 @@ if (beforeEnd) {
         await terminal('backdoor');
         await until(mcp, 'screen', /^Page: unknown\n\n.*(ERROR|\|)/s, 25);
         assert.match(await mcp('player', {}), BRIDGE);
-        console.log((await mcp('screen', {})).slice(0, 300));
+        const portal = page.locator('[aria-label^="BitNode-4"]').first();
+        await portal.click({ timeout: 30_000 });
+        await page.getByText(/^Enter BN4/).click({ timeout: 10_000 });
+        await until(mcp, 'player', /^\{/, 30);
     };
 }
 
-const saves = { 'an install': beforeInstall, 'the end of a BitNode': beforeEnd };
+const saves = {
+    'an install, and starting again after the next reset': beforeInstall,
+    'the end of a BitNode': beforeEnd,
+};
 const results = await Promise.all(
     Object.entries(checks).map(async ([name, check], i) => {
         const port = 12850 + i;
