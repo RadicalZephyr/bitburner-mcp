@@ -14,6 +14,10 @@ New players read this too, so it doesn't name what comes later in the game.
   sell, and `wait_until` can wait for reputation. The AI can tell from your save
   whether that's you, so you don't need an option for it.
 
+- `wait_until` can wait for a script by its name: until it ends, until its log says
+  something, or until nothing new comes into its log, so the AI notices when a
+  script is stuck.
+
 ### Changed
 
 - `bitburner-mcp restart` no longer cuts off a call that can change your game, and

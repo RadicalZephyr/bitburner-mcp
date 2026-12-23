@@ -111,6 +111,7 @@ type Launch = (
 export interface Late {
     access: boolean;
     bitNode: number;
+    companies: Record<string, number>;
     sourceFiles: [number, number][];
     installed: string[];
     waiting: string[];
@@ -179,6 +180,10 @@ function serverCalls(
                 getFactionRep: (name: string) => {
                     access();
                     return late.factions[name]?.reputation ?? 0;
+                },
+                getCompanyRep: (name: string) => {
+                    access();
+                    return late.companies[name] ?? 0;
                 },
                 getFactionFavor: (name: string) => {
                     access();
@@ -331,6 +336,7 @@ export function fakeGame(
     const late: Late = {
         access: true,
         bitNode: 1,
+        companies: {},
         sourceFiles: [],
         installed: [],
         waiting: [],

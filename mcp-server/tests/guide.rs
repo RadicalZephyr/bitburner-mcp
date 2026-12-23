@@ -220,7 +220,7 @@ async fn only_the_late_game_can_ask_about_factions() {
             .expect("properties");
 
         assert_eq!(find("factions").is_some(), late_game);
-        for name in ["faction", "reputation_above"] {
+        for name in ["faction", "company", "reputation_above"] {
             assert_eq!(arguments.contains_key(name), late_game, "{name}");
         }
         // That's for us, and not part of JSON Schema.

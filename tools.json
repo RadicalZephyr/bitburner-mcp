@@ -187,7 +187,7 @@
     "tier": "analyst",
     "may_take_seconds": 1500,
     "name": "wait_until",
-    "description": "Wait for something to happen in the running Bitburner game, and answer as soon as it does. Give one or more conditions: any one of them is enough. `happened` has the ones that were met, and is empty if the time ran out first. `now` has the values at that moment. Use this instead of checking again and again. Some clients move a call that takes more than about two minutes to the background and tell you when it's done, so you can do other things in the meantime. For a condition that isn't here, write a script that ends once it's true, start it, and wait for that with `pid_ends`. This runs a script on home that needs 2.2GB of free RAM until it's done.",
+    "description": "Wait for something to happen in the running Bitburner game, and answer as soon as it does. Give one or more conditions: any one of them is enough. `happened` has the ones that were met, and is empty if the time ran out first. `now` has the values at that moment. Use this instead of checking again and again. Some clients move a call that takes more than about two minutes to the background and tell you when it's done, so you can do other things in the meantime. For a condition that isn't here, write a script that ends once it's true, start it, and wait for that with `pid_ends`. To hear of a script that gets stuck, give `stalled_minutes` along with what you're really waiting for. This runs a script on home that needs 2.2GB of free RAM until it's done, or 2.4GB with `script`.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -201,7 +201,7 @@
         },
         "host": {
           "type": "string",
-          "description": "The server that `money_above` and `security_below` are about"
+          "description": "The server that `money_above` and `security_below` are about, or where `script` runs"
         },
         "money_above": {
           "type": "number",
@@ -215,15 +215,36 @@
           "type": "number",
           "description": "The script with this pid has ended"
         },
+        "script": {
+          "type": "string",
+          "description": "The file name of the script that the next three are about, on home unless you give `host`. If it ends while you're waiting for its log, `happened` has `script_ended`. `now.log` is the line that was found, or the last one"
+        },
+        "script_ends": {
+          "type": "boolean",
+          "description": "No copy of `script` is running there any more"
+        },
+        "log_contains": {
+          "type": "string",
+          "description": "A line in the log of `script` contains this text, also one that's there already. Only for a script with a single copy there"
+        },
+        "stalled_minutes": {
+          "type": "number",
+          "description": "Nothing new came into the log of `script` for this long, which can mean that it's stuck. Useless for a script that doesn't log regularly. Only for a script with a single copy there"
+        },
         "faction": {
           "type": "string",
           "needs": "late_game",
           "description": "The faction that `reputation_above` is about. Like the `factions` tool, this only works in BitNode 4 or with Source-File 4. It needs 1GB more, or up to 16GB outside BitNode 4"
         },
+        "company": {
+          "type": "string",
+          "needs": "late_game",
+          "description": "The company that `reputation_above` is about, instead of a faction. It needs the same as `faction`"
+        },
         "reputation_above": {
           "type": "number",
           "needs": "late_game",
-          "description": "The player has at least this much reputation with `faction`"
+          "description": "The player has at least this much reputation with `faction` or `company`"
         },
         "max_minutes": {
           "type": "number",
@@ -393,7 +414,7 @@
   {
     "tier": "player",
     "name": "run_script",
-    "description": "Start a script from the player's home server in Bitburner, on home or on another server. For another server it copies the script there first. It watches the script for a moment and returns its `pid`, whether it's still running, and the last lines of its log, which is what it wrote with `ns.print` (text from `ns.tprint` only goes to the terminal). `stopped` has the copies that `replace` stopped, each with its `pid` and the last 10 lines of its log, and `otherCopies` the pids of copies that are still running there. If it doesn't start, the error says why. If it crashes, the end of the log or `error` does, and `ending` is there when we can't tell how it ended. The player finds all errors, also ones they closed, on the Active Scripts page in the Recent Errors tab: once that's open, `screen` reads them.",
+    "description": "Start a script from the player's home server in Bitburner, on home or on another server. Calls that you send together run at the same time, so wait for this one's answer before you do something that depends on it. For another server it copies the script there first. It watches the script for a moment and returns its `pid`, whether it's still running, and the last lines of its log, which is what it wrote with `ns.print` (text from `ns.tprint` only goes to the terminal). `stopped` has the copies that `replace` stopped, each with its `pid` and the last 10 lines of its log, and `otherCopies` the pids of copies that are still running there. If it doesn't start, the error says why. If it crashes, the end of the log or `error` does, and `ending` is there when we can't tell how it ended. The player finds all errors, also ones they closed, on the Active Scripts page in the Recent Errors tab: once that's open, `screen` reads them.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -439,7 +460,7 @@
     "tier": "player",
     "may_take_seconds": 1500,
     "name": "stop_script",
-    "description": "Stop every copy of a script in the running Bitburner game, whatever its arguments, on home, on another server, or everywhere. With `after`, it first waits until that other script isn't running on home, and then stops this one at once, so it doesn't interrupt the other's work. If the time runs out first, it stops nothing, and `timeRanOut` says so. `stopped` is how many copies there were. If there were at most 5, `copies` has each one's server, `pid` and the last 10 lines of its log. This works even if home has no RAM left for another script.",
+    "description": "Stop every copy of a script in the running Bitburner game, whatever its arguments, on home, on another server, or everywhere. With `after`, it first waits until that other script isn't running on home, and then stops this one at once, so it doesn't interrupt the other's work. If the time runs out first, it stops nothing, and `timeRanOut` says so. `stopped` is how many copies there were. If there were at most 5, `copies` has each one's server, `pid` and the last 10 lines of its log. This works even if home has no RAM left for another script. Calls that you send together run at the same time, so wait for this one's answer before you start something in its place.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -479,7 +500,7 @@
   {
     "tier": "player",
     "name": "run_code",
-    "description": "Run JavaScript inside the running Bitburner game and return what it returns. Use it for something the player wants that no other tool does, and not to try things out. The code is the body of an async function with the Netscript API in scope as `ns`, and it runs as its own script on the home server. Returns `value`, which has to survive JSON, and `logs`, the lines the code printed with `ns.print`.\n\nAwait every `ns` call that returns a promise (`ns.sleep`, `ns.hack` and so on): making another `ns` call while one is pending kills the script. Never loop without an `await`, because that freezes the whole game and the player has to force it to restart. The code is stopped after 25 seconds, so for anything longer, use `write_file` and start the script with `ns.run`.\n\nThe script needs 1.6GB of free RAM plus the cost of each `ns` function it names, and early in the game home has only 8GB. The error says how much it needed.",
+    "description": "Run JavaScript inside the running Bitburner game and return what it returns. Use it for something the player wants that no other tool does, and not to try things out. Calls that you send together run at the same time, so put steps that depend on each other into one call. The code is the body of an async function with the Netscript API in scope as `ns`, and it runs as its own script on the home server. Returns `value`, which has to survive JSON, and `logs`, the lines the code printed with `ns.print`.\n\nAwait every `ns` call that returns a promise (`ns.sleep`, `ns.hack` and so on): making another `ns` call while one is pending kills the script. Never loop without an `await`, because that freezes the whole game and the player has to force it to restart. The code is stopped after 25 seconds, so for anything longer, use `write_file` and start the script with `ns.run`.\n\nThe script needs 1.6GB of free RAM plus the cost of each `ns` function it names, and early in the game home has only 8GB. The error says how much it needed.",
     "inputSchema": {
       "type": "object",
       "properties": {

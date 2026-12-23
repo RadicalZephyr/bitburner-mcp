@@ -142,6 +142,10 @@ test('looking at factions costs what we say it does', () => {
     assert.equal(Number(cost(soldBy(['x'], [])).toFixed(2)), 21.6);
     const wait = cost(waitFor({ faction: 'x', reputation_above: 1 }, 1));
     assert.equal(Number((wait - cost(waitFor({}, 1))).toFixed(2)), 1);
+    const company = cost(waitFor({ company: 'x', reputation_above: 1 }, 1));
+    assert.equal(company, wait);
+    const script = cost(waitFor({ script: 'x.js', script_ends: true }, 1));
+    assert.equal(Number((script - cost(waitFor({}, 1))).toFixed(2)), 0.2);
 });
 
 test('watching costs what we say it does', () => {
