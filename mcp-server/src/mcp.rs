@@ -23,7 +23,7 @@ use crate::augment::{self, Install};
 use crate::catalog::{Catalog, RunsIn, Session, Tier};
 use crate::game::{CallError, Game, Kind};
 use crate::sync::{self, Sync};
-use crate::{api, guide, permission, play_style, scripts_folder};
+use crate::{api, guide, loops, permission, play_style, scripts_folder};
 
 /// How long whether it's the late game has to stay the same before clients hear
 /// of it. It's briefly unknown when the game connects again.
@@ -126,6 +126,60 @@ impl McpServer {
                 *known = now;
                 return;
             }
+        }
+    }
+
+    /// Why this call would probably freeze the game, or whatever else keeps us
+    /// from finding out. The player can have changed a script since it was
+    /// saved, so this reads it from the game.
+    async fn would_freeze(&self, tool: &str, args: &JsonObject) -> Result<(), String> {
+        let text = |name| args.get(name).and_then(Value::as_str);
+        let path = match tool {
+            "run_code" => {
+                return match loops::problem_in_body(text("code").unwrap_or_default()) {
+                    None => Ok(()),
+                    Some(problem) => Err(format!(
+                        "The code wasn't run, because it would probably freeze the game. {problem}"
+                    )),
+                };
+            }
+            "run_script" => text("path"),
+            "install" => text("then"),
+            _ => None,
+        };
+        let Some(path) = path else {
+            return Ok(());
+        };
+        let reading = Kind {
+            only_reads: true,
+            ..Kind::default()
+        };
+        let args = serde_json::json!({"path": path});
+        match self.game.call_as("read_file", args, reading).await {
+            Ok(Value::String(code)) => match loops::problem(path, &code) {
+                None => Ok(()),
+                Some(problem) => Err(format!(
+                    "`{path}` wasn't started, because it would probably freeze the game. {problem}"
+                )),
+            },
+            // The tool itself says it better, like that there's no such file.
+            Ok(_) | Err(CallError::Failed(_)) => Ok(()),
+            Err(err) => Err(err.to_string()),
+        }
+    }
+
+    /// What's wrong with the script that this call has just saved.
+    async fn saved_note(&self, tool: &str, args: &JsonObject) -> Option<String> {
+        let text = |name| args.get(name).and_then(Value::as_str);
+        let path = text("path")?;
+        match tool {
+            "write_file" => loops::note(path, text("content")?),
+            "push_script" => {
+                let folder = self.session.scripts.as_ref()?;
+                let content = scripts_folder::read(folder, path).await.ok()?;
+                loops::note(path, &content)
+            }
+            _ => None,
         }
     }
 
@@ -251,46 +305,46 @@ impl ServerHandler for McpServer {
                 return Ok(CallToolResult::error(vec![ContentBlock::text(err)]).into());
             }
         }
-        let mut note = None;
         let from_game = entry.runs_in != RunsIn::Daemon;
-        let answer = match entry.runs_in {
-            RunsIn::Game => {
-                if let Some(sync) = &self.sync {
-                    note = sync.run(&self.game).await;
+        let mut notes = Vec::new();
+        if from_game && let Some(sync) = &self.sync {
+            notes.extend(sync.run(&self.game).await);
+        }
+        let work = async {
+            self.would_freeze(&request.name, &args).await?;
+            match entry.runs_in {
+                RunsIn::Game => {
+                    let kind = Kind {
+                        extra: entry.extra_time,
+                        only_reads: entry.only_reads,
+                        can_wait: !entry.extra_time.is_zero(),
+                    };
+                    let args = Value::Object(args.clone());
+                    let call = self.game.call_as(&request.name, args, kind);
+                    call.await.map_err(|err| err.to_string())
                 }
-                let args = Value::Object(args);
-                let kind = Kind {
-                    extra: entry.extra_time,
-                    only_reads: entry.only_reads,
-                    can_wait: !entry.extra_time.is_zero(),
-                };
-                let call = self.game.call_as(&request.name, args, kind);
-                let answer = tokio::select! {
-                    answer = call => answer,
-                    // The client doesn't read this. Leaving is what counts.
-                    () = context.ct.cancelled() => Err(CallError::Cancelled),
-                };
-                answer.map_err(|err| err.to_string())
+                RunsIn::Both => {
+                    let client = context.client_info().map(|client| client.name);
+                    let args = Value::Object(args.clone());
+                    let install = Install {
+                        args: &args,
+                        ask: !self.session.install_unasked,
+                        app: permission::app_name(client.as_deref()),
+                        extra: entry.extra_time,
+                    };
+                    augment::install(&self.game, install).await
+                }
+                RunsIn::Daemon => self.run_here(&request.name, &args).await,
             }
-            RunsIn::Both => {
-                if let Some(sync) = &self.sync {
-                    note = sync.run(&self.game).await;
-                }
-                let client = context.client_info().map(|client| client.name);
-                let args = Value::Object(args);
-                let install = Install {
-                    args: &args,
-                    ask: !self.session.install_unasked,
-                    app: permission::app_name(client.as_deref()),
-                    extra: entry.extra_time,
-                };
-                tokio::select! {
-                    answer = augment::install(&self.game, install) => answer,
-                    () = context.ct.cancelled() => Err(CallError::Cancelled.to_string()),
-                }
-            }
-            RunsIn::Daemon => self.run_here(&request.name, &args).await,
         };
+        let answer = tokio::select! {
+            answer = work => answer,
+            // The client doesn't read this. Leaving is what counts.
+            () = context.ct.cancelled() => Err(CallError::Cancelled.to_string()),
+        };
+        if answer.is_ok() {
+            notes.extend(self.saved_note(&request.name, &args).await);
+        }
         let mut result = match answer {
             // Text goes as it is. As JSON, a file would be full of escapes.
             Ok(Value::String(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
@@ -299,7 +353,9 @@ impl ServerHandler for McpServer {
             // the text to the user.
             Err(err) => CallToolResult::error(vec![ContentBlock::text(err)]),
         };
-        result.content.extend(note.map(ContentBlock::text));
+        result
+            .content
+            .extend(notes.into_iter().map(ContentBlock::text));
         result.content.extend(self.news().map(ContentBlock::text));
         if from_game && result.is_error != Some(true) {
             let freeze = self.game.freeze_since(&self.told_freeze);

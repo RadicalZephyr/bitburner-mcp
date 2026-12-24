@@ -33,7 +33,8 @@ async fn start() -> (Daemon, Client, FakeGame) {
 /// Start a script that the game freezes on, and return the error.
 async fn freeze(client: &mut Client, game: &mut FakeGame) -> String {
     request(client, "run_script", json!({"path": "bad.js"})).await;
-    assert_eq!(game.receive().await["tool"], "run_script");
+    let call = game.receive_after_reading("not that we could see").await;
+    assert_eq!(call["tool"], "run_script");
     error_text(&client.receive().await)
 }
 

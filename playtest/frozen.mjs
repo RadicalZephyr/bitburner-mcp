@@ -14,8 +14,22 @@ const script = (body) => `export async function main(ns) {\n${body}\n}\n`;
 const busy = (ms) => `for (const end = Date.now() + ${ms}; Date.now() < end; );`;
 
 const checks = {
+    async 'refused before it freezes'({ mcp }) {
+        const loop = (rest) => script(`while (true) {\nif (ns.getServerMoneyAvailable('n00dles') > 100000) {\nawait ns.hack('n00dles');\n}${rest}\n}`);
+        const saved = await mcp('write_file', { path: 'money.js', content: loop('') });
+        assert.match(saved, /"path":"money\.js"/);
+        const refused = await mcp('run_script', { path: 'money.js' });
+        console.log(refused);
+        assert.match(refused, /wasn't started.*loop in line 2.*in line 4/s);
+        assert.doesNotMatch(await mcp('servers', { hosts: ['home'] }), /money\.js/);
+
+        await mcp('write_file', { path: 'money.js', content: loop(" else {\nawait ns.grow('n00dles');\n}"), replace: true });
+        assert.match(await mcp('run_script', { path: 'money.js', wait_seconds: 0 }), /"pid":\d/);
+        await pause(3000);
+        assert.match(await mcp('player', {}), /^\{/);
+    },
     async 'an endless loop, and the way back'({ page, mcp, url }) {
-        await mcp('write_file', { path: 'bad.js', content: script('await ns.sleep(5000);\nwhile (true) {}') });
+        await mcp('write_file', { path: 'bad.js', content: script('await ns.sleep(5000);\n// @ignore-infinite\nwhile (true) {}') });
         assert.match(await mcp('run_script', { path: 'bad.js', wait_seconds: 0 }), /"running":true/);
         // So that the script is in the save, like it is a minute later.
         await page.locator('[aria-label="save game"]').click();

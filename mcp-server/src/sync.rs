@@ -11,7 +11,10 @@ use serde_json::json;
 use tokio::sync::Mutex;
 
 use crate::game::{CallError, Game};
-use crate::scripts_folder::{self, Stamp};
+use crate::{
+    loops,
+    scripts_folder::{self, Stamp},
+};
 
 /// Tells a model about it, because no tool does.
 pub(crate) const INSTRUCTIONS: &str = "\
@@ -70,7 +73,10 @@ impl Sync {
                 continue;
             }
             match self.copy(game, &path).await {
-                Ok(()) => synced.push(path.clone()),
+                Ok(note) => {
+                    synced.push(path.clone());
+                    problems.extend(note);
+                }
                 Err(Some(problem)) => problems.push(format!("{path} wasn't synced: {problem}")),
                 Err(None) => break,
             }
@@ -80,15 +86,16 @@ impl Sync {
         describe(&synced, &problems)
     }
 
-    /// The error is what's wrong with this file, or nothing if it's the game
+    /// Returns what we have to say about the file, if anything. The error is
+    /// what's wrong with it, or nothing if it's the game
     /// that's gone, or that can't write files right now.
-    async fn copy(&self, game: &Game, path: &str) -> Result<(), Option<String>> {
+    async fn copy(&self, game: &Game, path: &str) -> Result<Option<String>, Option<String>> {
         let content = scripts_folder::read(&self.folder, path)
             .await
             .map_err(|err| Some(err.to_string()))?;
         let args = json!({"path": path, "content": content, "replace": true});
         match game.call("write_file", args).await {
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(loops::note(path, &content)),
             Err(CallError::Failed(problem)) => Err(Some(problem)),
             Err(_) => Err(None),
         }

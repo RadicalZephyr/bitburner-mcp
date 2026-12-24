@@ -8,6 +8,12 @@ repository = "https://github.com/RadicalZephyr/bitburner-mcp"
 [dependencies]
 anyhow = "1.0.104"
 futures-util = "0.3.34"
+oxc_allocator = "0.164.0"
+oxc_ast = "0.164.0"
+oxc_ast_visit = "0.164.0"
+oxc_parser = { version = "0.164.0", default-features = false }
+oxc_span = "0.164.0"
+oxc_syntax = "0.164.0"
 percent-encoding = "2.3.2"
 rmcp = { version = "3.16.0", default-features = false, features = ["server"] }
 semver = "1.0.28"

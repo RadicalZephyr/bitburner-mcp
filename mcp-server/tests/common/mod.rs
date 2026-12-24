@@ -291,6 +291,15 @@ impl FakeGame {
         serde_json::from_str(message.to_text().expect("a text frame")).expect("JSON")
     }
 
+    /// The next call, after answering the one that reads the script it's about.
+    pub async fn receive_after_reading(&mut self, code: &str) -> Value {
+        let read = self.receive().await;
+        assert_eq!(read["tool"], "read_file", "{read}");
+        self.answer(read["id"].as_u64().expect("an id"), json!(code))
+            .await;
+        self.receive().await
+    }
+
     /// Wait for a call to `player` and return its id.
     pub async fn receive_call(&mut self) -> u64 {
         let frame = self.receive().await;

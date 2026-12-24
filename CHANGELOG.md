@@ -14,8 +14,10 @@ New players read this too, so it doesn't name what comes later in the game.
 
 - The AI notices when a script has frozen your game, instead of waiting for it. It
   can tell whether the game is only slow or probably stuck. If it's stuck, it tells
-  you how to restart without your scripts, and helps you fix the script
-  before you start it again.
+  you how to restart without your scripts, and helps you fix the script before you
+  start it again.
+- Before the AI starts a script, it's checked for loops that would freeze your game.
+  If you're sure that a loop is fine, put `// @ignore-infinite` in the line above it.
 
 ## [0.1.0-rc.4] - 2026-12-22
 

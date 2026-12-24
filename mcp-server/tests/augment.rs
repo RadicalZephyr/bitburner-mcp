@@ -26,6 +26,7 @@ async fn start(unasked: bool) -> (Daemon, Client, FakeGame) {
 
 /// Ask for an install, and return what the game hears of it.
 async fn ask(client: &mut Client, game: &mut FakeGame, args: Value) -> Value {
+    let starts = args.get("then").is_some();
     client
         .send(json!({
             "jsonrpc": "2.0",
@@ -34,7 +35,12 @@ async fn ask(client: &mut Client, game: &mut FakeGame, args: Value) -> Value {
             "params": {"name": "install", "arguments": args, "_meta": meta()},
         }))
         .await;
-    let call = game.receive().await;
+    let call = if starts {
+        game.receive_after_reading("export async function main() {}")
+            .await
+    } else {
+        game.receive().await
+    };
     assert_eq!(call["tool"], "install_augmentations");
     call
 }
