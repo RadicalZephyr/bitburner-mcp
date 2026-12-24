@@ -12,7 +12,8 @@ const TIERS: [Tier; 3] = [Tier::Analyst, Tier::Writer, Tier::Player];
 
 /// Names and phrases from later in the game, in lower case. Players find out
 /// what these are by playing, and that includes that they exist.
-const LATE: [&str; 31] = [
+const LATE: [&str; 32] = [
+    "obtain this upgrade",
     "bitnode",
     "bit node",
     "bitverse",
@@ -284,7 +285,7 @@ async fn new_players_get_instructions_either_way() {
 #[tokio::test]
 async fn nothing_a_new_player_gets_looks_ahead() {
     for tier in TIERS {
-        let (_daemon, mut client) = start(tier, false).await;
+        let (daemon, mut client) = start(tier, false).await;
         let list = json!({"_meta": meta()});
         let mut received = vec![
             (
@@ -313,14 +314,22 @@ async fn nothing_a_new_player_gets_looks_ahead() {
             received.push((page, text));
         }
 
-        for name in api_names() {
-            let response = client.call("read_api", json!({"name": name})).await;
-            if response["result"]["isError"] != true {
-                received.push((name, result_text(&response).to_owned()));
+        for version in API_VERSIONS {
+            let _game = play_version(&daemon, &mut client, version).await;
+            for name in api_names() {
+                let response = client.call("read_api", json!({"name": name})).await;
+                // Whoever asks for a late one has said its name already.
+                let text = response.to_string().replace(&name, "");
+                if response["result"]["isError"] == true {
+                    received.push((format!("{version} without {name}"), text));
+                } else {
+                    let page = result_text(&response).to_owned();
+                    received.push((format!("{version} {name}"), page));
+                }
             }
+            let index = client.call("read_api", json!({})).await;
+            received.push((format!("{version} api"), index.to_string()));
         }
-        let index = client.call("read_api", json!({})).await;
-        received.push(("api".to_owned(), index.to_string()));
 
         // What to ask first, and then the advice for each pair of answers.
         let questions = client.call("play_style", json!({})).await;
@@ -363,18 +372,72 @@ async fn links_lead_to_pages_you_can_open() {
     }
 }
 
-/// Every name in the API, late ones included.
+const API_VERSIONS: [&str; 2] = ["3.0.1", "3.0.2"];
+
+/// Connect a game of this version, and wait until the reference is for it.
+async fn play_version(daemon: &Daemon, client: &mut Client, version: &str) -> FakeGame {
+    let mut game = FakeGame::connected(daemon.addr).await;
+    game.send(json!({"type": "game", "version": version})).await;
+    for _ in 0..100 {
+        let list = client.call("read_api", json!({})).await;
+        if result_text(&list).starts_with(&format!("For Bitburner {version}, like this game.")) {
+            return game;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the reference never was for {version}");
+}
+
+/// Every name in the API, late ones and those of every version included.
 fn api_names() -> Vec<String> {
     let api: Value =
         serde_json::from_str(include_str!("../../ingame/generated/api.json")).expect("JSON");
-    let pages = api["late"]["pages"].as_object().expect("pages");
-    pages.keys().cloned().collect()
+    let mut names: Vec<_> = API_VERSIONS
+        .iter()
+        .flat_map(|version| {
+            api[version]["late"]["pages"]
+                .as_object()
+                .expect("pages")
+                .keys()
+        })
+        .cloned()
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    names
 }
 
 async fn look_up(client: &mut Client, name: &str) -> String {
     let response = client.call("read_api", json!({"name": name})).await;
     assert_ne!(response["result"]["isError"], true, "{response}");
     result_text(&response).to_owned()
+}
+
+#[tokio::test]
+async fn the_api_is_for_the_version_of_the_game() {
+    let (daemon, mut client) = start(Tier::Analyst, false).await;
+    let list = client.call("read_api", json!({})).await;
+    assert!(result_text(&list).starts_with("For Bitburner 3.0.1. No game"));
+    let new = json!({"name": "ns.port.read"});
+
+    let _steam = play_version(&daemon, &mut client, "3.0.1").await;
+    let error = error_text(&client.call("read_api", new.clone()).await);
+    assert_eq!(
+        error,
+        "`port.read` is new in Bitburner 3.0.2, and this game is version 3.0.1."
+    );
+    // A late one is like any name that doesn't exist, in every version.
+    let late = json!({"name": "singularity.hasExportGameBonus"});
+    let error = error_text(&client.call("read_api", late).await);
+    assert!(error.contains("There is nothing called"), "{error}");
+
+    let web = play_version(&daemon, &mut client, "3.0.2").await;
+    look_up(&mut client, "ns.port.read").await;
+
+    // It's still the same game when only the bridge is there, or nothing.
+    drop(web);
+    let _bridge = FakeGame::connected(daemon.addr).await;
+    look_up(&mut client, "ns.port.read").await;
 }
 
 #[tokio::test]

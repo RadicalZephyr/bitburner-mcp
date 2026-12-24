@@ -60,6 +60,19 @@ test('says hello with its version', () => {
     assert.deepEqual(hello, { type: 'hello', version: '1.2.3' });
 });
 
+test('says which version of the game this is, once it is welcome', () => {
+    const socket = new FakeSocket();
+    const options = { version: '1', gameVersion: '3.0.1', tools: {} };
+    const update = async () => {};
+    converse(socket, { ...options, update, log: () => {} });
+    socket.open();
+    assert.equal(socket.sent.length, 1);
+
+    socket.receive({ type: 'welcome' });
+
+    assert.deepEqual(socket.sent[1], { type: 'game', version: '3.0.1' });
+});
+
 test('says once per connection when it is the late game', async () => {
     let reach = () => {};
     const lateGame = new Promise<void>((resolve) => (reach = resolve));

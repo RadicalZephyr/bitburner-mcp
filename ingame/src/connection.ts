@@ -41,6 +41,8 @@ export interface Options {
     /** What to say about a tool that isn't in `tools`. */
     missing?: (name: string) => string;
     update: Updater;
+    /** The game's version. */
+    gameVersion?: string;
     /** Resolves once the player has finished a BitNode, if they have. */
     lateGame?: Promise<void>;
     log: (text: string) => void;
@@ -67,6 +69,7 @@ type ToGame =
 type FromGame =
     | { type: 'hello'; version: string }
     | { type: 'update_failed'; message: string }
+    | { type: 'game'; version: string }
     | { type: 'late_game' }
     | { type: 'pong' }
     | { type: 'result'; id: number; value: unknown }
@@ -130,6 +133,9 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
             switch (frame?.type) {
                 case 'welcome':
                     log(`SUCCESS: connected as version ${version}`);
+                    if (options.gameVersion !== undefined) {
+                        send({ type: 'game', version: options.gameVersion });
+                    }
                     options.lateGame?.then(
                         () => open && send({ type: 'late_game' }),
                         () => undefined,

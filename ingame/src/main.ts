@@ -44,6 +44,7 @@ export async function main(ns: NS): Promise<void> {
         restart.ask().catch(() => undefined);
     }
 
+    const gameVersion = await queue(() => ns.ui.getGameInfo().version);
     const lateGame = reachedLateGame(ns, queue, runner, onDemand, sawLateGame);
     // It only fails when we've been killed.
     lateGame.catch(() => undefined);
@@ -79,6 +80,7 @@ export async function main(ns: NS): Promise<void> {
             version: VERSION,
             tools,
             update,
+            gameVersion,
             lateGame,
             log,
         });

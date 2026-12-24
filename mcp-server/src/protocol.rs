@@ -31,6 +31,10 @@ pub(crate) enum FromGame {
     UpdateFailed {
         message: String,
     },
+    /// The version of the game itself. It's sent after `welcome`.
+    Game {
+        version: String,
+    },
     /// Whoever plays this save has finished a BitNode. It's sent after `welcome`,
     /// as soon as the game knows, and never for anyone else.
     LateGame,

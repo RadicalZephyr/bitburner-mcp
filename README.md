@@ -162,7 +162,7 @@ still open.
 
 Apache 2.0, in [`LICENSE`](LICENSE). The exception is what comes from the
 game: its docs in `guide/early/` and `guide/late/`, apart from
-`guide/early/about/`, and `ingame/NetscriptDefinitions.d.ts`. Those are under
+`guide/early/about/`, and `ingame/definitions/`. Those are under
 the game's own licence, in [`guide/LICENSE`](guide/LICENSE): Apache 2.0 with the
 Commons Clause, so nothing that includes them may be sold. That goes for the
 built server and the extension too.

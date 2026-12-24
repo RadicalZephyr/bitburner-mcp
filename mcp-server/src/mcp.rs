@@ -188,7 +188,12 @@ impl McpServer {
         let path = |name| args.get(name).and_then(Value::as_str);
         match (tool, &self.session.scripts) {
             ("read_guide", _) => guide::read(path("page"), self.is_late_game()).map(Value::String),
-            ("read_api", _) => api::read(path("name"), self.is_late_game()).map(Value::String),
+            ("read_api", _) => api::read(
+                path("name"),
+                self.is_late_game(),
+                self.game.version().as_ref(),
+            )
+            .map(Value::String),
             ("play_style", _) => {
                 let args = Value::Object(args.clone());
                 let advice = play_style::play_style(&self.data_folder, &args).await;

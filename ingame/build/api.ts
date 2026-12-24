@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 
 /**
@@ -18,7 +18,7 @@ export interface Api {
 
 /** Names from later in the game. Anything here is left out for new players. */
 const LATE =
-    /bit-?\s?node|bitverse|source-?\s?file|\bSF ?-?\d|\bBN ?-?\d|ownedSF|currentNode|lastNodeReset|singularity|bladeburner|sleeve|stanek|fragment|graft|corporation|\bgang|intelligence|red ?pill|daedalus|illuminati|covenant|fl1ght|flum3|w0r1d|d43m0n|the-cave|hacknet ?server|end-?\s?game|late[- ]game|\bhash|hashes|karma|\bheart\b|spoil|\?{6,}/i;
+    /bit-?\s?node|bitverse|source-?\s?file|\bSF ?-?\d|\bBN ?-?\d|ownedSF|currentNode|lastNodeReset|singularity|bladeburner|sleeve|stanek|fragment|graft|corporation|\bgang|intelligence|red ?pill|daedalus|illuminati|covenant|fl1ght|flum3|w0r1d|d43m0n|the-cave|hacknet ?server|end-?\s?game|late[- ]game|\bhash|hashes|karma|\bheart\b|spoil|obtain this upgrade|\?{6,}/i;
 
 /** Comments that say the thing itself is for later, not just near it. */
 const ONLY_LATE = /only applicable|only accessible|requires?\b|spoil/i;
@@ -31,7 +31,7 @@ type Member = ts.TypeElement;
 /**
  * Make the pages.
  *
- * @param source - The text of `NetscriptDefinitions.d.ts`
+ * @param source - The game's type definitions
  * @param lateGame - Whether to keep what comes later in the game
  * @returns The pages
  */
@@ -310,14 +310,18 @@ function summary(doc: string): string {
 
 if (import.meta.main) {
     const root = new URL('../', import.meta.url);
-    const source = readFileSync(
-        new URL('NetscriptDefinitions.d.ts', root),
-        'utf8',
+    // One for each version of the game that people have.
+    const definitions = new URL('definitions/', root);
+    const api = Object.fromEntries(
+        readdirSync(definitions).map((file) => {
+            const source = readFileSync(new URL(file, definitions), 'utf8');
+            const pages = {
+                early: describeApi(source, false),
+                late: describeApi(source, true),
+            };
+            return [file.replace('.d.ts', ''), pages];
+        }),
     );
-    const api = {
-        early: describeApi(source, false),
-        late: describeApi(source, true),
-    };
     mkdirSync(new URL('generated/', root), { recursive: true });
     writeFileSync(new URL('generated/api.json', root), JSON.stringify(api));
 }

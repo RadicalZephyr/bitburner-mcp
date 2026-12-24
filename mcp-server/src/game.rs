@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use semver::Version;
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout, timeout_at};
@@ -66,6 +67,9 @@ struct State {
     changes: usize,
     /// Where the game finds us.
     port: u16,
+    /// The version of the game that's connected, or of the last one that was.
+    /// The bridge doesn't say, but it's in the same game.
+    version: Option<Version>,
     /// The last script or code that a call started.
     started: Option<Started>,
     /// The last time the game was frozen, which can be now.
@@ -284,6 +288,7 @@ impl Game {
                 waits: 0,
                 changes: 0,
                 port,
+                version: None,
                 started: None,
                 freeze: None,
             })),
@@ -541,6 +546,20 @@ impl Game {
     /// Whether the player has finished a BitNode, as far as we know.
     pub(crate) fn late_game(&self) -> watch::Receiver<bool> {
         self.late_game.subscribe()
+    }
+
+    /// The connected game says which version it is.
+    pub(crate) fn runs_version(&self, connection_id: u64, version: &str) {
+        let mut state = self.lock();
+        if matches!(&state.status, Status::Connected(c) if c.id == connection_id) {
+            tracing::info!(version, "the game's own version");
+            state.version = Version::parse(version).ok();
+        }
+    }
+
+    /// The version of the game, as far as we know.
+    pub(crate) fn version(&self) -> Option<Version> {
+        self.lock().version.clone()
     }
 
     /// The connected game says that its player has finished a BitNode.

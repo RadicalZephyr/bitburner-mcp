@@ -93,6 +93,7 @@ fn receive(game: &Game, connection_id: u64, text: &str) {
         }
         // Hearing it was all.
         Ok(FromGame::Pong) => {}
+        Ok(FromGame::Game { version }) => game.runs_version(connection_id, &version),
         Ok(FromGame::LateGame) => game.reached_late_game(connection_id),
         Ok(FromGame::Hello { .. }) => tracing::warn!("ignoring a second hello"),
         Err(err) => tracing::warn!(%err, "ignoring a frame we can't read"),

@@ -25,7 +25,7 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 /** Every name that costs RAM, going by the docs in the type definitions. */
 function costlyNames(): Set<string> {
     const names = new Set(['window', 'document']);
-    visit(read('NetscriptDefinitions.d.ts'), (node) => {
+    visit(read('definitions/3.0.1.d.ts'), (node) => {
         if (!ts.isMethodSignature(node)) return;
         const cost = /RAM cost: *([\d.]+)/.exec(node.getFullText())?.[1];
         if (Number(cost) > 0) names.add(node.name.getText());
@@ -36,7 +36,7 @@ function costlyNames(): Set<string> {
 /** What one `ns` function costs, going by the same docs. */
 function costOf(name: string): number {
     let gb = 0;
-    visit(read('NetscriptDefinitions.d.ts'), (node) => {
+    visit(read('definitions/3.0.1.d.ts'), (node) => {
         if (!ts.isMethodSignature(node) || node.name.getText() !== name) return;
         const cost = /RAM cost: *([\d.]+)/.exec(node.getFullText())?.[1];
         gb ||= Number(cost ?? 0);
