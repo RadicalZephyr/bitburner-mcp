@@ -8,10 +8,13 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ## [Unreleased]
 
+## [0.1.0-rc.5] - 2026-12-23
+
 ### Added
 
 - The AI notices when a script has frozen your game, instead of waiting for it. It
-  tells you how to restart without your scripts, and helps you fix the script
+  can tell whether the game is only slow or probably stuck. If it's stuck, it tells
+  you how to restart without your scripts, and helps you fix the script
   before you start it again.
 
 ## [0.1.0-rc.4] - 2026-12-22
@@ -113,7 +116,8 @@ The first release candidate.
   copy a folder into the game.
 - The script in the game updates itself.
 
-[Unreleased]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.4...HEAD
+[Unreleased]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.5...HEAD
+[0.1.0-rc.5]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.4...v0.1.0-rc.5
 [0.1.0-rc.4]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.3...v0.1.0-rc.4
 [0.1.0-rc.3]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.2...v0.1.0-rc.3
 [0.1.0-rc.2]: https://github.com/RadicalZephyr/bitburner-mcp/compare/v0.1.0-rc.1...v0.1.0-rc.2
