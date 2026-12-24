@@ -139,6 +139,26 @@ async fn a_game_that_comes_back_works_again_and_says_so_once() {
 }
 
 #[tokio::test]
+async fn a_game_that_came_back_before_is_slow_until_it_restarts() {
+    let (daemon, mut client, mut game) = start().await;
+    let first = freeze(&mut client, &mut game).await;
+    assert!(first.contains("may only be busy"), "{first}");
+    catch_up(&mut game).await;
+
+    let second = freeze(&mut client, &mut game).await;
+    assert!(second.contains("It's slow, and not stuck"), "{second}");
+    assert!(
+        second.contains("in the last ten minutes, and came back."),
+        "{second}"
+    );
+
+    drop(game);
+    let mut game = FakeGame::connected(daemon.addr).await;
+    let restarted = freeze(&mut client, &mut game).await;
+    assert!(restarted.contains("may only be busy"), "{restarted}");
+}
+
+#[tokio::test]
 async fn after_a_restart_the_loop_comes_first() {
     let (daemon, mut client, mut game) = start().await;
     freeze(&mut client, &mut game).await;

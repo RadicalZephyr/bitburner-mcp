@@ -26,7 +26,10 @@ const checks = {
         assert.match(error, /isn't responding.*wasn't sent, and nothing happened.*`bad\.js`/s);
         assert.ok(error.includes(NO_SCRIPTS), error);
         assert.ok(Date.now() - began < 20_000);
-        console.log(error);
+        // It waits for longer, and by then there's little doubt.
+        const stuck = await mcp('stop_script', { path: 'bad.js' });
+        assert.match(stuck, /for 2 minutes.*loop that never pauses/s);
+        console.log(stuck);
 
         // What the player does.
         const next = await page.context().newPage();
@@ -65,6 +68,18 @@ const checks = {
         // It waits for longer, and gets through.
         assert.match(await mcp('stop_script', { path: 'long.js' }), /"stopped":/);
         assert.match(await mcp('player', {}), /^\{/);
+    },
+    async 'very slow'({ mcp }) {
+        await mcp('write_file', { path: 'heavy.js', content: script(`await ns.sleep(1000);\nwhile (true) {\n${busy(20_000)}\nawait ns.sleep(20);\n}`) });
+        await mcp('run_script', { path: 'heavy.js', wait_seconds: 0 });
+        await pause(1500);
+        assert.match(await mcp('player', {}), /may only be busy/);
+        // It has answered by then, and is busy again.
+        await pause(8000);
+        const slow = await mcp('player', {});
+        assert.match(slow, /It's slow, and not stuck: it has been silent for \d+ seconds/);
+        console.log(slow);
+        assert.match(await mcp('stop_script', { path: 'heavy.js' }), /"stopped":1/);
     },
     async 'slow, but alive'({ mcp }) {
         await mcp('write_file', { path: 'slow.js', content: script(`while (true) {\n${busy(4000)}\nawait ns.sleep(20);\n}`) });

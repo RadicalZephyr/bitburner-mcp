@@ -11,7 +11,7 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 
 use crate::daemon::{Cut, DaemonOptions};
-use crate::frozen::{End, Freeze, Platform, Started, Unresponsive};
+use crate::frozen::{End, Freeze, Gaps, Platform, Started, Unresponsive};
 use crate::install;
 use crate::protocol::ToGame;
 use crate::script::GameScript;
@@ -159,6 +159,8 @@ struct Connection {
     last_heard: Instant,
     /// Since when we've been waiting for a sign of life, if we asked for one.
     asked: Option<Instant>,
+    /// When it kept us waiting and came back.
+    gaps: Gaps,
 }
 
 impl Connection {
@@ -417,7 +419,12 @@ impl Game {
         if let Status::Connected(connection) = &mut state.status
             && connection.id == connection_id
         {
-            connection.last_heard = Instant::now();
+            let now = Instant::now();
+            // Shorter ones are nothing special for a busy game.
+            if connection.silent() >= self.silence / 5 {
+                connection.gaps.add(now, connection.silent());
+            }
+            connection.last_heard = now;
             connection.asked = None;
             state.unfreeze(false);
         }
@@ -513,6 +520,7 @@ impl Game {
             platform,
             last_heard: Instant::now(),
             asked: None,
+            gaps: Gaps::default(),
         };
         state.unfreeze(true);
         // It could be another save. If it isn't, it says so right away.
@@ -659,6 +667,10 @@ impl State {
     /// Why a call to the connected game gets no answer.
     fn unresponsive(&mut self, tool: &str, kind: &Kind, sent: bool) -> CallError {
         let command = install::run_command(self.port);
+        let slow = match &self.status {
+            Status::Connected(connection) => connection.gaps.recent(Instant::now()),
+            Status::Disconnected => None,
+        };
         let Some(freeze) = self.freeze().cloned() else {
             return self.why_not();
         };
@@ -668,6 +680,7 @@ impl State {
             only_reads: kind.only_reads,
             silent: freeze.since.elapsed(),
             freeze,
+            slow,
             command,
         }))
     }

@@ -10,8 +10,12 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-/// After this, it's more likely an endless loop than a lot of work.
-const PROBABLY_STUCK: Duration = Duration::from_secs(60);
+/// After this, it's more likely an endless loop than a lot of work. A game that
+/// was stopping thousands of scripts has taken minutes, though.
+const PROBABLY_STUCK: Duration = Duration::from_secs(120);
+
+/// How long we remember that a game was silent and came back.
+const MEMORY: Duration = Duration::from_secs(10 * 60);
 
 /// How long the news that the game was frozen is worth telling.
 const OLD_NEWS: Duration = Duration::from_secs(30 * 60);
@@ -49,6 +53,38 @@ impl Platform {
 pub(crate) struct Started {
     pub(crate) what: String,
     pub(crate) at: Instant,
+}
+
+/// The times when this start of the game was silent for a while and came back,
+/// each with how long that was. One that has done so is slow, and not stuck.
+#[derive(Debug, Default)]
+pub(crate) struct Gaps(Vec<(Instant, Duration)>);
+
+impl Gaps {
+    pub(crate) fn add(&mut self, now: Instant, silent: Duration) {
+        self.0
+            .retain(|(ended, _)| now.duration_since(*ended) < MEMORY);
+        self.0.push((now, silent));
+    }
+
+    pub(crate) fn recent(&self, now: Instant) -> Option<Slow> {
+        let recent = self
+            .0
+            .iter()
+            .filter(|(ended, _)| now.duration_since(*ended) < MEMORY);
+        let longest = recent.clone().map(|(_, silent)| *silent).max()?;
+        Some(Slow {
+            times: recent.count(),
+            longest,
+        })
+    }
+}
+
+/// How a slow game has been lately.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Slow {
+    times: usize,
+    longest: Duration,
 }
 
 /// A time when the game didn't respond.
@@ -129,6 +165,8 @@ pub(crate) struct Unresponsive {
     pub(crate) only_reads: bool,
     pub(crate) silent: Duration,
     pub(crate) freeze: Freeze,
+    /// If it has been silent before, and came back.
+    pub(crate) slow: Option<Slow>,
     /// What starts `mcp.js` again.
     pub(crate) command: String,
 }
@@ -141,6 +179,7 @@ impl fmt::Display for Unresponsive {
             only_reads,
             silent,
             freeze,
+            slow,
             command,
         } = self;
         write!(
@@ -157,21 +196,38 @@ impl fmt::Display for Unresponsive {
             )?,
         }
         f.write_str(&freeze.suspect())?;
-        if *silent < PROBABLY_STUCK {
-            write!(
-                f,
-                "\n\nIt may only be busy, and come back by itself. Ask the player whether the game \
-                 reacts when they click something. If it does, try again. If it's slow because of a \
-                 script, `stop_script` can still get through, because it waits up to two minutes for \
-                 a gap. If the game stays frozen for a minute, it's stuck, and only the player can \
-                 help it:"
+        if *silent >= PROBABLY_STUCK {
+            f.write_str(
+                "\n\nA script is probably stuck in a loop that never pauses. No tool can end that, so \
+                 don't try others. It may only come back by itself if something big was going on, \
+                 like stopping thousands of scripts. Otherwise only the player can help it, so tell \
+                 them how, and wait until they say it's done:",
             )?;
         } else {
-            write!(
-                f,
-                "\n\nA script is probably stuck in a loop that never pauses. No tool can end that, so \
-                 don't try others. Only the player can, so tell them how, and wait until they say \
-                 it's done:"
+            if let Some(Slow { times, longest }) = slow {
+                let longest = roughly(*longest);
+                let before = match times {
+                    1 => format!("silent for {longest} in the last ten minutes, and came back"),
+                    times => format!(
+                        "silent {times} times in the last ten minutes, for up to {longest}, and came \
+                         back each time"
+                    ),
+                };
+                write!(
+                    f,
+                    "\n\nIt's slow, and not stuck: it has been {before}. Wait a moment, and try again."
+                )?;
+            } else {
+                f.write_str(
+                    "\n\nIt may only be busy, and come back by itself. Ask the player whether the game \
+                     reacts when they click something. If it does, try again.",
+                )?;
+            }
+            f.write_str(
+                " If a script makes it slow, `stop_script` can still get through, because it waits up \
+                 to two minutes for a gap. Call it alone: anything else at the same time makes the \
+                 game slower. If the game stays silent for two minutes, it's probably stuck, and only \
+                 the player can help it:",
             )?;
         }
         write!(
@@ -191,5 +247,76 @@ fn roughly(time: Duration) -> String {
         0 | 1 => "a second".to_owned(),
         seconds @ 2..120 => format!("{seconds} seconds"),
         seconds => format!("{} minutes", seconds / 60),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unresponsive(silent: u64, slow: Option<Slow>) -> String {
+        Unresponsive {
+            tool: "player".to_owned(),
+            sent: false,
+            only_reads: true,
+            silent: Duration::from_secs(silent),
+            freeze: Freeze {
+                number: 1,
+                platform: Platform::Steam,
+                since: Instant::now(),
+                suspect: None,
+                end: None,
+            },
+            slow,
+            command: "run mcp/mcp.js".to_owned(),
+        }
+        .to_string()
+    }
+
+    #[test]
+    fn tells_slow_from_stuck() {
+        let slow = Some(Slow {
+            times: 3,
+            longest: Duration::from_secs(40),
+        });
+        let [unknown, slow, stuck, stuck_after_all] = [
+            unresponsive(15, None),
+            unresponsive(15, slow),
+            unresponsive(120, None),
+            unresponsive(120, slow),
+        ];
+
+        assert!(unknown.contains("may only be busy"), "{unknown}");
+        assert!(
+            slow.contains("silent 3 times in the last ten minutes, for up to 40 seconds"),
+            "{slow}"
+        );
+        for text in [stuck, stuck_after_all] {
+            assert!(text.contains("loop that never pauses"), "{text}");
+            assert!(!text.contains("not stuck"), "{text}");
+        }
+        // They may see for themselves that it's stuck, so all of them say how to
+        // get out.
+        for text in [unknown, slow] {
+            assert!(text.contains("Reload & Kill All Scripts"), "{text}");
+        }
+    }
+
+    #[test]
+    fn forgets_after_ten_minutes() {
+        let mut gaps = Gaps::default();
+        let now = Instant::now();
+        assert_eq!(gaps.recent(now), None);
+        gaps.add(now, Duration::from_secs(40));
+        let later = now + MEMORY / 2;
+        gaps.add(later, Duration::from_secs(5));
+
+        let slow = |times, seconds| {
+            let longest = Duration::from_secs(seconds);
+            Some(Slow { times, longest })
+        };
+        assert_eq!(gaps.recent(later), slow(2, 40));
+        assert_eq!(gaps.recent(now + MEMORY), slow(1, 5));
+        assert_eq!(gaps.recent(later + MEMORY), None);
     }
 }
