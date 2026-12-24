@@ -22,12 +22,19 @@ const MAX_HEAD: u64 = 16 * 1024;
 /// What the player types in the game's terminal. They're separate because the
 /// game doesn't wait for a download before it starts the next command.
 pub(crate) fn commands(port: u16) -> String {
-    let url = if port == DEFAULT_PORT {
-        String::new()
+    format!(
+        "wget http://localhost:{port}/mcp.js mcp/mcp.js\n{}",
+        run_command(port)
+    )
+}
+
+/// The second of them, for a game that has the script already.
+pub(crate) fn run_command(port: u16) -> String {
+    if port == DEFAULT_PORT {
+        "run mcp/mcp.js".to_owned()
     } else {
-        format!(" ws://localhost:{port}")
-    };
-    format!("wget http://localhost:{port}/mcp.js mcp/mcp.js\nrun mcp/mcp.js{url}")
+        format!("run mcp/mcp.js ws://localhost:{port}")
+    }
 }
 
 /// Whether a new connection wants the script, without reading anything.

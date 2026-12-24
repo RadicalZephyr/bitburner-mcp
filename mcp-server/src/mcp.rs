@@ -1,7 +1,7 @@
 //! The MCP side: what the client can see and call.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -57,6 +57,7 @@ where
         })?,
         late_game: game.late_game(),
         told: AtomicBool::new(false),
+        told_freeze: AtomicU64::new(0),
         game,
         sync,
         session,
@@ -79,6 +80,8 @@ struct McpServer {
     late_game: watch::Receiver<bool>,
     /// Whether we've told the model that they have.
     told: AtomicBool,
+    /// The last time the game was frozen that we've told the model about.
+    told_freeze: AtomicU64,
     game: Game,
     sync: Option<Sync>,
     session: Session,
@@ -249,6 +252,7 @@ impl ServerHandler for McpServer {
             }
         }
         let mut note = None;
+        let from_game = entry.runs_in != RunsIn::Daemon;
         let answer = match entry.runs_in {
             RunsIn::Game => {
                 if let Some(sync) = &self.sync {
@@ -258,6 +262,7 @@ impl ServerHandler for McpServer {
                 let kind = Kind {
                     extra: entry.extra_time,
                     only_reads: entry.only_reads,
+                    can_wait: !entry.extra_time.is_zero(),
                 };
                 let call = self.game.call_as(&request.name, args, kind);
                 let answer = tokio::select! {
@@ -296,6 +301,10 @@ impl ServerHandler for McpServer {
         };
         result.content.extend(note.map(ContentBlock::text));
         result.content.extend(self.news().map(ContentBlock::text));
+        if from_game && result.is_error != Some(true) {
+            let freeze = self.game.freeze_since(&self.told_freeze);
+            result.content.extend(freeze.map(ContentBlock::text));
+        }
         Ok(result.into())
     }
 }

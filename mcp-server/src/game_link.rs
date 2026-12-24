@@ -8,6 +8,7 @@ use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::daemon::Socket;
+use crate::frozen::Platform;
 use crate::game::{CallError, Game};
 use crate::protocol::{FromGame, ToGame};
 use crate::script::GameScript;
@@ -20,14 +21,19 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Run one game's connection until it closes. A game that isn't running
 /// `script` gets it, and stays connected while it replaces itself.
-pub(crate) async fn run(mut socket: Socket, game: &Game, script: &GameScript) -> Result<()> {
+pub(crate) async fn run(
+    mut socket: Socket,
+    game: &Game,
+    script: &GameScript,
+    platform: Platform,
+) -> Result<()> {
     let version = timeout(HELLO_TIMEOUT, hello(&mut socket))
         .await
         .context("no hello in time")??;
 
     let (connection_id, mut frames) = if version == script.version() {
         tracing::info!(%version, "game connected");
-        game.connect()
+        game.connect(platform)
     } else {
         tracing::info!(%version, to = script.version(), "updating the game script");
         game.update(script)
@@ -70,6 +76,7 @@ async fn hello(socket: &mut Socket) -> Result<String> {
 }
 
 fn receive(game: &Game, connection_id: u64, text: &str) {
+    game.heard(connection_id);
     match serde_json::from_str(text) {
         Ok(FromGame::Result { id, value }) => game.answer(connection_id, id, Ok(value)),
         Ok(FromGame::Error { id, code, message }) => {
@@ -84,6 +91,8 @@ fn receive(game: &Game, connection_id: u64, text: &str) {
             tracing::warn!(message, "the game script couldn't update itself");
             game.update_failed(connection_id, message);
         }
+        // Hearing it was all.
+        Ok(FromGame::Pong) => {}
         Ok(FromGame::LateGame) => game.reached_late_game(connection_id),
         Ok(FromGame::Hello { .. }) => tracing::warn!("ignoring a second hello"),
         Err(err) => tracing::warn!(%err, "ignoring a frame we can't read"),

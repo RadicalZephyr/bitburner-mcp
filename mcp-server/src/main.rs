@@ -142,6 +142,10 @@ async fn daemon(bind: &str) -> Result<()> {
         call_timeout: Duration::from_secs(30),
         // `mcp.js` tries to reconnect every 5 seconds.
         game_grace: Duration::from_secs(6),
+        silence: Duration::from_secs(15),
+        // A game with thousands of scripts has frozen for over a minute, and
+        // come back.
+        long_silence: Duration::from_secs(120),
         idle_exit: Duration::from_secs(60),
     };
     bitburner_mcp::daemon(listener, options).await

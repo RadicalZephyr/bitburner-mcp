@@ -66,6 +66,12 @@ checks what the `screen` tool says about each. It doesn't use a model, so it
 costs nothing. Run it after changing the tool, and when the game has a new
 version, because the tool depends on how the page is built.
 
+## Checking a frozen game
+
+`node playtest/frozen.mjs` starts scripts that freeze the game, for good and for a
+while, and checks what we say and that the way back works. It doesn't use a
+model.
+
 ## Checking factions
 
 `node playtest/factions.mjs` checks the `factions` tool and waiting for

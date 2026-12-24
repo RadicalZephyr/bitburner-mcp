@@ -12,6 +12,7 @@ mod api;
 mod augment;
 mod catalog;
 mod daemon;
+mod frozen;
 mod game;
 mod game_link;
 mod guide;

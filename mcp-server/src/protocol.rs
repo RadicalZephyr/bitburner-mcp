@@ -34,6 +34,8 @@ pub(crate) enum FromGame {
     /// Whoever plays this save has finished a BitNode. It's sent after `welcome`,
     /// as soon as the game knows, and never for anyone else.
     LateGame,
+    /// The answer to `ping`.
+    Pong,
 }
 
 #[derive(Debug, Serialize)]
@@ -52,6 +54,9 @@ pub(crate) enum ToGame {
         tool: String,
         args: Value,
     },
+    /// Are you there? The websocket has a ping of its own, but a browser answers
+    /// that even while the page is frozen.
+    Ping,
     /// Nobody wants the answer to a slow call any more.
     Cancel {
         id: u64,

@@ -55,6 +55,7 @@ type ToGame =
     | { type: 'welcome' }
     | { type: 'outdated'; version: string; script: string }
     | { type: 'replaced' }
+    | { type: 'ping' }
     | { type: 'cancel'; id: number }
     | {
           type: 'call';
@@ -67,6 +68,7 @@ type FromGame =
     | { type: 'hello'; version: string }
     | { type: 'update_failed'; message: string }
     | { type: 'late_game' }
+    | { type: 'pong' }
     | { type: 'result'; id: number; value: unknown }
     | { type: 'error'; id: number; code: ErrorCode; message: string };
 
@@ -140,6 +142,10 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
                         log(`ERROR: update failed: ${message}`);
                         send({ type: 'update_failed', message });
                     }).catch(() => socket.close());
+                    break;
+                case 'ping':
+                    // Only a page that isn't frozen gets here.
+                    send({ type: 'pong' });
                     break;
                 case 'cancel':
                     active.get(frame.id)?.abort();

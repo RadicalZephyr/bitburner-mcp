@@ -39,6 +39,8 @@ pub fn options() -> DaemonOptions {
         folder: new_folder(),
         call_timeout: PATIENCE,
         game_grace: Duration::ZERO,
+        silence: Duration::from_secs(15),
+        long_silence: Duration::from_secs(15),
         idle_exit: Duration::from_secs(60),
     }
 }
@@ -268,7 +270,19 @@ impl FakeGame {
             .expect("server should be reading");
     }
 
+    /// The next frame. It says that it's alive when it's asked, but only while a
+    /// test is waiting here.
     pub async fn receive(&mut self) -> Value {
+        loop {
+            let frame = self.receive_any().await;
+            if frame != json!({"type": "ping"}) {
+                return frame;
+            }
+            self.send(json!({"type": "pong"})).await;
+        }
+    }
+
+    pub async fn receive_any(&mut self) -> Value {
         let message = timeout(PATIENCE, self.0.next())
             .await
             .expect("server should send in time")

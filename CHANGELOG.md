@@ -8,6 +8,12 @@ New players read this too, so it doesn't name what comes later in the game.
 
 ## [Unreleased]
 
+### Added
+
+- The AI notices when a script has frozen your game, instead of waiting for it. It
+  tells you how to restart without your scripts, and helps you fix the script
+  before you start it again.
+
 ## [0.1.0-rc.4] - 2026-12-22
 
 ### Added

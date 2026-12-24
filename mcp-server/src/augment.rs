@@ -41,6 +41,7 @@ pub(crate) async fn install(game: &Game, install: Install<'_>) -> Result<Value, 
     let kind = Kind {
         extra: install.extra,
         only_reads: false,
+        can_wait: false,
     };
     match game.call_as("install_augmentations", args, kind).await {
         Ok(outcome) => return Err(not_installed(&outcome)),

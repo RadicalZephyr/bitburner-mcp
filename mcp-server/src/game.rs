@@ -2,14 +2,16 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 
-use crate::daemon::Cut;
+use crate::daemon::{Cut, DaemonOptions};
+use crate::frozen::{End, Freeze, Platform, Started, Unresponsive};
 use crate::install;
 use crate::protocol::ToGame;
 use crate::script::GameScript;
@@ -18,6 +20,16 @@ use crate::script::GameScript;
 /// script 10 seconds to connect.
 const UPDATE_WAIT: Duration = Duration::from_secs(15);
 
+/// How often to look for a sign of life, at most.
+const LOOK: Duration = Duration::from_secs(1);
+
+/// If we didn't get to look for this long, it's this computer that was asleep.
+const ASLEEP: Duration = Duration::from_secs(10);
+
+/// A game that was silent for this long when it went away was frozen, and the
+/// player has closed it.
+const CLOSED_FROZEN: Duration = Duration::from_secs(5);
+
 /// What the game made of a call: a value, or an error message for the player.
 pub(crate) type Answer = Result<Value, CallError>;
 
@@ -25,6 +37,11 @@ pub(crate) type Answer = Result<Value, CallError>;
 #[derive(Clone)]
 pub(crate) struct Game {
     call_timeout: Duration,
+    /// How long it may show no sign of life, usually and at most.
+    silence: Duration,
+    long_silence: Duration,
+    /// Notified whenever the game shows a sign of life.
+    life: Arc<Notify>,
     /// Until then, a call waits for the game instead of failing.
     grace_ends: Instant,
     /// Notified whenever a call that had to wait should look again.
@@ -49,6 +66,10 @@ struct State {
     changes: usize,
     /// Where the game finds us.
     port: u16,
+    /// The last script or code that a call started.
+    started: Option<Started>,
+    /// The last time the game was frozen, which can be now.
+    freeze: Option<Freeze>,
 }
 
 /// What a call is like, going by its tool.
@@ -58,6 +79,8 @@ pub(crate) struct Kind {
     pub(crate) extra: Duration,
     /// Nothing is lost when it's cut off: it can just run again.
     pub(crate) only_reads: bool,
+    /// It may wait for a frozen game to come back.
+    pub(crate) can_wait: bool,
 }
 
 /// Counts a call, or several that belong together, for as long as it's running, if stopping should care.
@@ -132,6 +155,25 @@ struct Connection {
     /// Calls waiting for an answer. Dropping the connection drops these,
     /// which is how the callers find out the game went away.
     pending: HashMap<u64, oneshot::Sender<Answer>>,
+    platform: Platform,
+    last_heard: Instant,
+    /// Since when we've been waiting for a sign of life, if we asked for one.
+    asked: Option<Instant>,
+}
+
+impl Connection {
+    /// Ask for a sign of life. A frozen game answers all of them in the end, so
+    /// one is enough.
+    fn ping(&mut self) {
+        if self.asked.is_none() {
+            self.asked = Some(Instant::now());
+            let _ = self.to_game.send(ToGame::Ping);
+        }
+    }
+
+    fn silent(&self) -> Duration {
+        self.asked.map_or(Duration::ZERO, |asked| asked.elapsed())
+    }
 }
 
 /// Why a call has no result. A model reads the text, so it says who has to act:
@@ -141,6 +183,8 @@ pub(crate) enum CallError {
     NotConnected {
         /// Ours, for the player to connect to.
         port: u16,
+        /// The game was frozen when it went away.
+        froze: Option<Freeze>,
     },
     Updating,
     CannotUpdate(String),
@@ -151,6 +195,7 @@ pub(crate) enum CallError {
         tool: String,
         after: Duration,
     },
+    Unresponsive(Box<Unresponsive>),
     Failed(String),
     /// Only the bridge is left on the game's page (`ingame/src/bridge.ts`), and
     /// it can't do this. The text says what helps.
@@ -161,7 +206,18 @@ pub(crate) enum CallError {
 impl fmt::Display for CallError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotConnected { port } => write!(
+            Self::NotConnected {
+                port,
+                froze: Some(freeze),
+            } => write!(
+                f,
+                "Bitburner isn't connected. {}\n\nWhen it's back, they type this in the game's \
+                 terminal:\n\n```\n{}\n```\n\nOnly the player can do that, so tell them, and wait \
+                 until they say it's done.",
+                freeze.restarting(),
+                install::run_command(*port)
+            ),
+            Self::NotConnected { port, froze: None } => write!(
                 f,
                 "Bitburner isn't connected. Only the player can change that, so don't troubleshoot \
                  or retry: tell them what to do, and wait until they say it's done.\n\nIf they're \
@@ -192,11 +248,12 @@ impl fmt::Display for CallError {
             ),
             Self::TimedOut { tool, after } => write!(
                 f,
-                "The game is still busy after {} seconds, and `{tool}` hasn't answered. It may \
-                 still finish. Tell the player, and don't run it again unless they ask. If the \
+                "The game responds, but `{tool}` is still busy after {} seconds. It may still \
+                 finish. Tell the player, and don't run it again unless they ask. If the \
                  game stays stuck, they can kill `mcp/mcp.js` and run it again.",
                 after.as_secs()
             ),
+            Self::Unresponsive(unresponsive) => unresponsive.fmt(f),
             Self::Failed(message) | Self::NoSuchTool(message) => f.write_str(message),
             Self::Cancelled => f.write_str("The call was cancelled."),
         }
@@ -209,12 +266,13 @@ fn set(flag: &watch::Sender<bool>, value: bool) {
 }
 
 impl Game {
-    /// `call_timeout` is how long a call may take before we stop waiting, and
-    /// `grace` how long from now calls wait for a game to connect.
-    pub(crate) fn new(call_timeout: Duration, grace: Duration, port: u16) -> Self {
+    pub(crate) fn new(options: &DaemonOptions, port: u16) -> Self {
         Self {
-            call_timeout,
-            grace_ends: Instant::now() + grace,
+            call_timeout: options.call_timeout,
+            silence: options.silence,
+            long_silence: options.long_silence,
+            life: Arc::new(Notify::new()),
+            grace_ends: Instant::now() + options.game_grace,
             arrival: Arc::new(Notify::new()),
             late_game: Arc::new(watch::Sender::new(false)),
             state: Arc::new(Mutex::new(State {
@@ -224,6 +282,8 @@ impl Game {
                 waits: 0,
                 changes: 0,
                 port,
+                started: None,
+                freeze: None,
             })),
         }
     }
@@ -260,29 +320,116 @@ impl Game {
         &self,
         tool: &str,
         args: Value,
-        Kind { extra, only_reads }: Kind,
+        kind: Kind,
     ) -> Result<Value, CallError> {
-        let limit = self.call_timeout + extra;
+        let limit = self.call_timeout + kind.extra;
+        self.wait_for_life(tool, &kind).await?;
         let (id, answer) = self
             .when_ready(|| self.start_call(tool, args.clone()))
             .await?;
-        let _running = Running::new(self, only_reads, extra);
-        let _slow = (extra > Duration::ZERO).then(|| SlowCall::new(self, id));
-        match timeout(limit, answer).await {
-            Ok(Ok(answer)) => answer,
-            Ok(Err(_)) => Err(CallError::Dropped {
-                tool: tool.to_owned(),
-            }),
-            Err(_) => {
-                if let Status::Connected(connection) = &mut self.lock().status {
-                    connection.pending.remove(&id);
-                }
-                Err(CallError::TimedOut {
+        let _running = Running::new(self, kind.only_reads, kind.extra);
+        let _slow = (kind.extra > Duration::ZERO).then(|| SlowCall::new(self, id));
+        let mut answer = std::pin::pin!(answer);
+        let deadline = Instant::now() + limit;
+        let given_up = loop {
+            let looked = Instant::now();
+            tokio::select! {
+                biased;
+                answer = &mut answer => return answer.unwrap_or_else(|_| {
+                    Err(CallError::Dropped {
+                        tool: tool.to_owned(),
+                    })
+                }),
+                () = sleep_until(deadline.min(looked + self.look_every())) => {}
+            }
+            if Instant::now() >= deadline {
+                break CallError::TimedOut {
                     tool: tool.to_owned(),
                     after: limit,
-                })
+                };
             }
+            if let Some(frozen) = self.look(tool, &kind, looked.elapsed() > ASLEEP) {
+                break frozen;
+            }
+        };
+        if let Status::Connected(connection) = &mut self.lock().status {
+            connection.pending.remove(&id);
         }
+        Err(given_up)
+    }
+
+    /// How long this call puts up with a game that shows no sign of life.
+    fn patience(&self, kind: &Kind) -> Duration {
+        if kind.can_wait {
+            self.long_silence
+        } else {
+            self.silence
+        }
+    }
+
+    fn look_every(&self) -> Duration {
+        LOOK.min(self.silence / 4)
+    }
+
+    /// Hold a call back until the game shows a sign of life. A frozen game keeps
+    /// what it's sent, and would run all of it when it comes back, long after the
+    /// model has given up on that. Without a game there's nothing to wait for.
+    async fn wait_for_life(&self, tool: &str, kind: &Kind) -> Result<(), CallError> {
+        let began = Instant::now();
+        loop {
+            // Listen before looking, or the answer could come in between.
+            let mut life = std::pin::pin!(self.life.notified());
+            life.as_mut().enable();
+            {
+                let mut state = self.lock();
+                let Status::Connected(connection) = &mut state.status else {
+                    return Ok(());
+                };
+                if connection.last_heard > began {
+                    return Ok(());
+                }
+                connection.ping();
+                if connection.silent() >= self.patience(kind) {
+                    return Err(state.unresponsive(tool, kind, false));
+                }
+            }
+            let _ = timeout(self.look_every(), life).await;
+        }
+    }
+
+    /// Ask for a sign of life while a call is running, and say so if there's been
+    /// none for too long.
+    fn look(&self, tool: &str, kind: &Kind, was_asleep: bool) -> Option<CallError> {
+        let mut state = self.lock();
+        let Status::Connected(connection) = &mut state.status else {
+            return None;
+        };
+        if was_asleep {
+            connection.asked = connection.asked.map(|_| Instant::now());
+        }
+        connection.ping();
+        (connection.silent() >= self.patience(kind)).then(|| state.unresponsive(tool, kind, true))
+    }
+
+    /// The game sent something, so it's alive.
+    pub(crate) fn heard(&self, connection_id: u64) {
+        let mut state = self.lock();
+        if let Status::Connected(connection) = &mut state.status
+            && connection.id == connection_id
+        {
+            connection.last_heard = Instant::now();
+            connection.asked = None;
+            state.unfreeze(false);
+        }
+        self.life.notify_waiters();
+    }
+
+    /// What to tell a session about the last time the game was frozen, now that
+    /// it's back. `told` is the last one it has heard about.
+    pub(crate) fn freeze_since(&self, told: &AtomicU64) -> Option<String> {
+        let freeze = self.lock().freeze.clone()?;
+        let news = freeze.news()?;
+        (told.swap(freeze.number, Ordering::Relaxed) != freeze.number).then_some(news)
     }
 
     /// The current game's connection id, which changes when it reconnects.
@@ -332,6 +479,11 @@ impl Game {
             Status::Disconnected => return Err(state.why_not()),
         };
         let (tx, rx) = oneshot::channel();
+        let started = match tool {
+            "run_script" => args["path"].as_str().map(|path| format!("`{path}`")),
+            "run_code" => Some("some code with `run_code`".to_owned()),
+            _ => None,
+        };
         connection.pending.insert(id, tx);
         // This only fails if the connection's task just ended. It then drops
         // `pending`, so the caller still hears about it.
@@ -340,12 +492,16 @@ impl Game {
             tool: tool.to_owned(),
             args,
         });
+        if let Some(what) = started {
+            let at = Instant::now();
+            state.started = Some(Started { what, at });
+        }
         Ok((id, rx))
     }
 
     /// Make a game that said the right `hello` the current one. Returns its
     /// connection id and the frames to send it, starting with `welcome`.
-    pub(crate) fn connect(&self) -> (u64, mpsc::UnboundedReceiver<ToGame>) {
+    pub(crate) fn connect(&self, platform: Platform) -> (u64, mpsc::UnboundedReceiver<ToGame>) {
         let (to_game, frames) = mpsc::unbounded_channel();
         let _ = to_game.send(ToGame::Welcome);
         let mut state = self.lock();
@@ -354,7 +510,11 @@ impl Game {
             id,
             to_game,
             pending: HashMap::new(),
+            platform,
+            last_heard: Instant::now(),
+            asked: None,
         };
+        state.unfreeze(true);
         // It could be another save. If it isn't, it says so right away.
         set(&self.late_game, false);
         if let Status::Connected(old) =
@@ -387,6 +547,11 @@ impl Game {
     pub(crate) fn disconnect(&self, connection_id: u64) {
         let mut state = self.lock();
         if matches!(&state.status, Status::Connected(c) if c.id == connection_id) {
+            if let Status::Connected(connection) = &state.status
+                && connection.silent() >= CLOSED_FROZEN
+            {
+                state.freeze();
+            }
             state.status = Status::Disconnected;
         }
         if matches!(&state.updating, Some(u) if u.id == connection_id) {
@@ -450,13 +615,61 @@ impl State {
     /// Why there's no game to call.
     fn why_not(&self) -> CallError {
         match &self.updating {
-            None => CallError::NotConnected { port: self.port },
+            None => CallError::NotConnected {
+                port: self.port,
+                froze: self.freeze.clone().filter(|freeze| freeze.end.is_none()),
+            },
             Some(Updating { problem: None, .. }) => CallError::Updating,
             Some(Updating {
                 problem: Some(problem),
                 ..
             }) => CallError::CannotUpdate(problem.clone()),
         }
+    }
+
+    /// Note that the connected game is frozen, unless we have already.
+    fn freeze(&mut self) -> Option<&Freeze> {
+        let Status::Connected(connection) = &self.status else {
+            return None;
+        };
+        if self.freeze.as_ref().is_none_or(|last| last.end.is_some()) {
+            let since = connection.asked.unwrap_or_else(Instant::now);
+            tracing::warn!("the game is frozen");
+            self.freeze = Some(Freeze {
+                number: self.freeze.as_ref().map_or(1, |last| last.number + 1),
+                platform: connection.platform,
+                since,
+                suspect: self.started.clone(),
+                end: None,
+            });
+        }
+        self.freeze.as_ref()
+    }
+
+    fn unfreeze(&mut self, restarted: bool) {
+        if let Some(freeze) = &mut self.freeze
+            && freeze.end.is_none()
+        {
+            tracing::info!(restarted, "the game is back");
+            let at = Instant::now();
+            freeze.end = Some(End { at, restarted });
+        }
+    }
+
+    /// Why a call to the connected game gets no answer.
+    fn unresponsive(&mut self, tool: &str, kind: &Kind, sent: bool) -> CallError {
+        let command = install::run_command(self.port);
+        let Some(freeze) = self.freeze().cloned() else {
+            return self.why_not();
+        };
+        CallError::Unresponsive(Box::new(Unresponsive {
+            tool: tool.to_owned(),
+            sent,
+            only_reads: kind.only_reads,
+            silent: freeze.since.elapsed(),
+            freeze,
+            command,
+        }))
     }
 
     fn take_id(&mut self) -> u64 {

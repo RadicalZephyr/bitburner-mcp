@@ -79,6 +79,16 @@ test('says once per connection when it is the late game', async () => {
     assert.deepEqual(socket.sent.slice(1), [{ type: 'late_game' }]);
 });
 
+test('says that it is there, also while a tool is busy', async () => {
+    const { socket } = start({ slow: () => new Promise(() => {}) });
+    socket.call(1, 'slow');
+
+    socket.receive({ type: 'ping' });
+    await settle();
+
+    assert.deepEqual(socket.sent, [{ type: 'pong' }]);
+});
+
 test('answers a call with what the tool returns', async () => {
     const { socket } = start({ echo: (args) => args });
 

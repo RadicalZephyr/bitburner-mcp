@@ -18,6 +18,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue, StatusCode};
 
 use crate::catalog::Session;
+use crate::frozen::Platform;
 use crate::game::Game;
 use crate::script::GameScript;
 use crate::{game_link, install, mcp};
@@ -52,6 +53,10 @@ pub struct DaemonOptions {
     /// How long after starting to wait for the game before saying it isn't
     /// connected. The game only looks for us every few seconds.
     pub game_grace: Duration,
+    /// How long the game may show no sign of life before we call it frozen.
+    pub silence: Duration,
+    /// The same for calls that can wait for it to come back.
+    pub long_silence: Duration,
     /// How long to stay around with no shim connected.
     pub idle_exit: Duration,
 }
@@ -59,7 +64,7 @@ pub struct DaemonOptions {
 /// Who is connecting, going by the path.
 #[derive(Clone)]
 enum Peer {
-    Game,
+    Game(Platform),
     Client(Session),
     Stop,
 }
@@ -111,7 +116,7 @@ pub async fn daemon(listener: TcpListener, options: DaemonOptions) -> Result<()>
     let port = listener.local_addr()?.port();
     let shared = Shared {
         version: options.version,
-        game: Game::new(options.call_timeout, options.game_grace, port),
+        game: Game::new(&options, port),
         script: options.script,
         folder: options.folder,
         clients: Arc::new(clients),
@@ -170,7 +175,9 @@ async fn connection(stream: TcpStream, shared: Shared) -> Result<()> {
         .await
         .context("no websocket handshake in time")??;
     match peer {
-        Peer::Game => game_link::run(socket, &shared.game, &shared.script).await,
+        Peer::Game(platform) => {
+            game_link::run(socket, &shared.game, &shared.script, platform).await
+        }
         Peer::Client(session) => {
             let _connected = ClientCount::add(shared.clients);
             tracing::info!(?session, "client connected");
@@ -258,7 +265,13 @@ fn is_game(origin: &str) -> bool {
 fn admit(request: &Request, game: &Game) -> Result<Peer, StatusCode> {
     let origin = request.headers().get("origin");
     match request.uri().path() {
-        "/" if origin.is_none_or(|origin| origin.to_str().is_ok_and(is_game)) => Ok(Peer::Game),
+        "/" if origin.is_none_or(|origin| origin.to_str().is_ok_and(is_game)) => {
+            Ok(Peer::Game(match origin.map(HeaderValue::as_bytes) {
+                Some(b"file://") => Platform::Steam,
+                Some(_) => Platform::Browser,
+                None => Platform::Unknown,
+            }))
+        }
         CLIENT_PATH if origin.is_none() => match request.uri().query() {
             None => Ok(Peer::Client(Session::default())),
             Some(query) => Session::from_query(query)
