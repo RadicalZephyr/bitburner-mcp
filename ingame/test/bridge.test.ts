@@ -54,6 +54,7 @@ class FakeSocket implements Socket {
     onclose: Socket['onclose'] = null;
     sent: Record<string, unknown>[] = [];
     closed = false;
+    readyState = 1;
 
     send(data: unknown) {
         this.sent.push(JSON.parse(data as string));
@@ -62,6 +63,7 @@ class FakeSocket implements Socket {
     close() {
         if (this.closed) return;
         this.closed = true;
+        this.readyState = 3;
         this.onclose?.call(this as never, {} as CloseEvent);
     }
 

@@ -28,10 +28,13 @@ export type Updater = (
     failed: (message: string) => void,
 ) => Promise<void>;
 
+/** `WebSocket.OPEN` */
+const OPEN = 1;
+
 /** The parts of `WebSocket` we use. */
 export type Socket = Pick<
     WebSocket,
-    'send' | 'close' | 'onopen' | 'onmessage' | 'onclose'
+    'send' | 'close' | 'readyState' | 'onopen' | 'onmessage' | 'onclose'
 >;
 
 export interface Options {
@@ -91,7 +94,12 @@ export function converse(socket: Socket, options: Options): Promise<Ending> {
     /** The calls we're working on, by id. */
     const active = new Map<number, AbortController>();
 
-    const send = (frame: FromGame) => socket.send(JSON.stringify(frame));
+    const send = (frame: FromGame) => {
+        // A call can finish after the socket is gone, like when an install stops
+        // us. The MCP server has failed it already, and the browser would only
+        // complain in the console.
+        if (socket.readyState === OPEN) socket.send(JSON.stringify(frame));
+    };
 
     async function answer(id: number, name: string, args: object) {
         const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;

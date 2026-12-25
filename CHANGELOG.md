@@ -12,6 +12,9 @@ New players read this too, so it doesn't name what comes later in the game.
 
 - The AI looks up script functions for the version of Bitburner that you play. In
   the browser that includes what's new in 3.0.2, which Steam doesn't have yet.
+- When your game doesn't respond, the AI first asks if you've just come back to it
+  after a long time. The game can need some minutes to catch up then, so you don't
+  have to restart it.
 
 ## [0.1.0-rc.5] - 2026-12-23
 

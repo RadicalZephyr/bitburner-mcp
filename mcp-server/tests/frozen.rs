@@ -136,6 +136,8 @@ async fn a_game_that_comes_back_works_again_and_says_so_once() {
             notes,
             "{answer}"
         );
+        let hidden = answer.matches("hidden for a long time").count();
+        assert_eq!(hidden, notes, "{answer}");
     }
 }
 

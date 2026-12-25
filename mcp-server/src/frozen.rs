@@ -4,6 +4,9 @@
 //! nothing in the page can end it. Reloading isn't enough: the game starts the
 //! same scripts again. From here, a frozen game looks like one that's only
 //! busy, except that it takes longer.
+//!
+//! It isn't always a script. The game has also been silent for up to six minutes
+//! right after its window had been hidden for hours, and then went on as before.
 
 use std::fmt;
 use std::time::Duration;
@@ -36,6 +39,13 @@ const STEAM: &str = "They play on Steam. If the game shows a window that says it
 const BROWSER: &str = "They play in a browser. They close the game's tab, and confirm that if the browser \
                        says that the page isn't responding. Then they open \
                        https://bitburner-official.github.io/?noScripts in a new tab.";
+
+/// Restarting loses progress and waiting doesn't, so this comes first.
+const HIDDEN: &str = "First ask the player whether they've just come back to the game after it was hidden for \
+                      a long time, like behind another window or a locked screen. Then it's \
+                      probably only catching up, which can take minutes and loses nothing: wait up to \
+                      ten minutes before they restart it. If they don't answer, try again after that \
+                      too.";
 
 impl Platform {
     /// How to start the game without its scripts.
@@ -137,9 +147,11 @@ impl Freeze {
         } else {
             format!(
                 "Note: the game didn't respond for about {}, and then came back by itself.\
-                 {suspect} Some script probably works for a long time without an `await`, or a lot \
-                 of scripts do at once. If it was one of yours, fix or stop it before it gets \
-                 worse.",
+                 {suspect} That happens when the player comes back to the game after it was hidden \
+                 for a long time, like behind another window or a locked screen. Ask them about that \
+                 before you search any scripts. If that wasn't it, some script probably works for a \
+                 long time without an `await`, or a lot of scripts do at once. If it was one of \
+                 yours, fix or stop it before it gets worse.",
                 roughly(end.at.duration_since(self.since))
             )
         })
@@ -196,9 +208,10 @@ impl fmt::Display for Unresponsive {
             )?,
         }
         f.write_str(&freeze.suspect())?;
+        write!(f, "\n\n{HIDDEN}")?;
         if *silent >= PROBABLY_STUCK {
             f.write_str(
-                "\n\nA script is probably stuck in a loop that never pauses. No tool can end that, so \
+                "\n\nIf it wasn't hidden, a script is probably stuck in a loop that never pauses. No tool can end that, so \
                  don't try others. It may only come back by itself if something big was going on, \
                  like stopping thousands of scripts. Otherwise only the player can help it, so tell \
                  them how, and wait until they say it's done:",
@@ -291,9 +304,14 @@ mod tests {
             slow.contains("silent 3 times in the last ten minutes, for up to 40 seconds"),
             "{slow}"
         );
-        for text in [stuck, stuck_after_all] {
+        for text in [&stuck, &stuck_after_all] {
             assert!(text.contains("loop that never pauses"), "{text}");
             assert!(!text.contains("not stuck"), "{text}");
+        }
+        for text in [&unknown, &slow, &stuck, &stuck_after_all] {
+            let hidden = text.find("hidden for a long time").expect("a question");
+            let restart = text.find("Reload & Kill All Scripts").expect("steps");
+            assert!(hidden < restart, "{text}");
         }
         // They may see for themselves that it's stuck, so all of them say how to
         // get out.

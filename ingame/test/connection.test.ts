@@ -11,8 +11,10 @@ class FakeSocket implements Socket {
     onclose: Socket['onclose'] = null;
     sent: unknown[] = [];
     closed = false;
+    readyState = 0;
 
     send(data: unknown) {
+        assert.equal(this.readyState, 1, 'sent to a socket that is not open');
         assert.equal(typeof data, 'string');
         this.sent.push(JSON.parse(data as string));
     }
@@ -20,10 +22,12 @@ class FakeSocket implements Socket {
     close() {
         if (this.closed) return;
         this.closed = true;
+        this.readyState = 3;
         this.onclose?.call(this as never, {} as CloseEvent);
     }
 
     open() {
+        this.readyState = 1;
         this.onopen?.call(this as never, {} as Event);
     }
 
@@ -58,6 +62,23 @@ test('says hello with its version', () => {
     const { hello } = start();
 
     assert.deepEqual(hello, { type: 'hello', version: '1.2.3' });
+});
+
+test('keeps an answer to itself once the socket is closing', async () => {
+    let finish = (_: string) => {};
+    const slow = () => new Promise<string>((resolve) => (finish = resolve));
+    const socket = new FakeSocket();
+    const options = { version: '1', tools: { slow }, log: () => {} };
+    converse(socket, { ...options, update: async () => {} });
+    socket.open();
+    socket.call(1, 'slow');
+    // `close` has been called, and `onclose` hasn't yet.
+    socket.readyState = 2;
+
+    finish('done');
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.deepEqual(socket.sent, [{ type: 'hello', version: '1' }]);
 });
 
 test('says which version of the game this is, once it is welcome', () => {
